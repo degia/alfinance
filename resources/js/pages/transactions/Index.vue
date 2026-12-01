@@ -800,7 +800,7 @@ function typeIcon(type: TransactionType) {
                                             transaction.is_debt_payment ||
                                             transaction.is_reconciled
                                         "
-                                        class="mt-1 flex items-center justify-end gap-1"
+                                        class="mt-1 flex flex-wrap items-center justify-end gap-1"
                                     >
                                         <Badge
                                             v-if="transaction.is_reconciled"

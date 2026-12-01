@@ -302,7 +302,10 @@ function typeIcon(type: TransactionType) {
                         akan mengunci
                         {{ summary.matched_count }} transaksi di dalamnya.
                     </p>
-                    <Button @click="completeSession(false)">
+                    <Button
+                        class="w-full sm:w-auto"
+                        @click="completeSession(false)"
+                    >
                         <CircleCheckBig class="size-4" />
                         Selesaikan
                     </Button>
@@ -353,7 +356,10 @@ function typeIcon(type: TransactionType) {
                             </Select>
                         </div>
 
-                        <Button @click="completeSession(true)">
+                        <Button
+                            class="w-full md:w-auto"
+                            @click="completeSession(true)"
+                        >
                             <CircleCheckBig class="size-4" />
                             Buat penyesuaian & selesaikan
                         </Button>
@@ -396,7 +402,70 @@ function typeIcon(type: TransactionType) {
 
         <Card v-else class="rounded-2xl border-0 py-0 shadow-neu-flat">
             <CardContent class="p-0">
-                <div class="overflow-x-auto">
+                <div class="divide-y md:hidden">
+                    <div
+                        v-for="row in rows"
+                        :key="`mobile-${row.id}`"
+                        class="flex items-start gap-3 px-4 py-3"
+                        :class="row.is_matched ? 'bg-accent/40' : ''"
+                    >
+                        <Checkbox
+                            :model-value="row.is_matched"
+                            :disabled="!canEdit"
+                            :aria-label="`Tandai transaksi ${row.occurred_at} sebagai cocok`"
+                            class="mt-1"
+                            @update:model-value="toggleRow(row)"
+                        />
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="line-clamp-2 text-sm font-medium">
+                                        {{ row.note ?? '—' }}
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-xs text-muted-foreground"
+                                    >
+                                        {{ formatDate(row.occurred_at) }}
+                                        <template v-if="row.category">
+                                            · {{ row.category.name }}
+                                        </template>
+                                    </p>
+                                    <p
+                                        v-if="row.counterparty"
+                                        class="truncate text-xs text-muted-foreground"
+                                    >
+                                        Transfer · {{ row.counterparty }}
+                                    </p>
+                                </div>
+                                <div class="shrink-0 text-right">
+                                    <p
+                                        class="text-sm font-medium whitespace-nowrap tabular-nums"
+                                        :class="
+                                            Number(row.signed_amount) >= 0
+                                                ? 'text-income'
+                                                : 'text-expense'
+                                        "
+                                    >
+                                        {{
+                                            formatSignedCurrency(
+                                                row.signed_amount,
+                                            )
+                                        }}
+                                    </p>
+                                    <Badge
+                                        v-if="row.is_adjustment"
+                                        variant="outline"
+                                        class="mt-1 text-2xs"
+                                    >
+                                        Penyesuaian
+                                    </Badge>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hidden overflow-x-auto md:block">
                     <table class="w-full min-w-3xl text-sm">
                         <thead>
                             <tr

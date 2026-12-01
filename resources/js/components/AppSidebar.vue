@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
+import { computed, onUnmounted } from 'vue';
 import {
     BookOpen,
     Building2,
@@ -34,6 +34,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    useSidebar,
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/composables/useAuth';
 import { dashboard } from '@/routes';
@@ -56,6 +57,17 @@ import { index as adminUsersIndex } from '@/routes/admin/users';
 import type { NavItem } from '@/types';
 
 const { isAdmin } = useAuth();
+const { isMobile, setOpenMobile } = useSidebar();
+
+const removeNavigateListener = router.on('navigate', () => {
+    if (isMobile.value) {
+        setOpenMobile(false);
+    }
+});
+
+onUnmounted(() => {
+    removeNavigateListener();
+});
 
 const mainNavItems: NavItem[] = [
     {

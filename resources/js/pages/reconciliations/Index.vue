@@ -340,7 +340,78 @@ function startSession(): void {
 
             <Card v-else class="rounded-2xl border-0 py-0 shadow-neu-flat">
                 <CardContent class="p-0">
-                    <div class="overflow-x-auto">
+                    <div class="divide-y md:hidden">
+                        <div
+                            v-for="session in history"
+                            :key="`mobile-${session.id}`"
+                            class="flex flex-col gap-3 px-4 py-4"
+                        >
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="truncate font-medium">
+                                        {{ session.account.name }}
+                                    </p>
+                                    <p class="text-xs text-muted-foreground">
+                                        {{ formatDate(session.statement_date) }}
+                                    </p>
+                                </div>
+                                <Badge
+                                    :variant="
+                                        session.is_completed
+                                            ? 'secondary'
+                                            : 'outline'
+                                    "
+                                    class="shrink-0 text-2xs"
+                                >
+                                    {{ session.status_label }}
+                                </Badge>
+                            </div>
+
+                            <dl class="grid grid-cols-2 gap-2 text-xs">
+                                <div>
+                                    <dt class="text-muted-foreground">
+                                        Saldo bank
+                                    </dt>
+                                    <dd class="font-medium tabular-nums">
+                                        {{
+                                            formatCurrency(
+                                                session.statement_balance,
+                                            )
+                                        }}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt class="text-muted-foreground">
+                                        Selisih
+                                    </dt>
+                                    <dd class="font-medium tabular-nums">
+                                        {{
+                                            session.difference === null
+                                                ? '—'
+                                                : formatCurrency(
+                                                      session.difference,
+                                                  )
+                                        }}
+                                    </dd>
+                                </div>
+                            </dl>
+
+                            <div class="flex justify-end">
+                                <Button
+                                    :as-child="true"
+                                    variant="ghost"
+                                    size="sm"
+                                >
+                                    <Link :href="show(session.id).url">
+                                        Buka
+                                        <ArrowRight class="size-4" />
+                                    </Link>
+                                </Button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="hidden overflow-x-auto md:block">
                         <table class="w-full min-w-3xl text-sm">
                             <thead>
                                 <tr
