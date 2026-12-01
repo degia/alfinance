@@ -104,6 +104,17 @@ export type TransactionListItem = {
     debt: { id: number; counterparty: string } | null;
     /** Baris ini adalah pembayaran utang, bukan pengeluaran biasa. */
     is_debt_payment: boolean;
+    /**
+     * Baris ini terkunci oleh sesi rekonsiliasi yang sudah selesai: nominal,
+     * tanggal, dan akunnya tidak bisa diubah sampai sesinya dibuka kembali.
+     */
+    is_reconciled: boolean;
+    reconciled_at: string | null;
+    /**
+     * Sesi yang mengklaim baris ini. Terisi tanpa `is_reconciled` berarti
+     * baris sedang dicentang di sesi yang masih berjalan.
+     */
+    reconciliation_id: number | null;
 };
 
 export type TransactionFilters = {
@@ -114,6 +125,8 @@ export type TransactionFilters = {
     tag_id: number | null;
     type: TransactionType | null;
     status: TransactionStatus | null;
+    /** null = semua, true = sudah direkonsiliasi, false = belum. */
+    reconciled: boolean | null;
     amount_min: string | null;
     amount_max: string | null;
     search: string | null;

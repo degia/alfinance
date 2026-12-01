@@ -6,6 +6,7 @@ use App\Events\AccountUpdated;
 use App\Http\Controllers\Concerns\AuthorizesWorkspaceData;
 use App\Http\Requests\AccountRequest;
 use App\Models\Account;
+use App\Services\Reconciliation\ReconciliationService;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,10 @@ use Inertia\Response;
 class AccountController extends Controller
 {
     use AuthorizesWorkspaceData;
+
+    public function __construct(
+        private readonly ReconciliationService $reconciliations,
+    ) {}
 
     /**
      * Halaman master akun. Arsip ditampilkan terpisah agar tidak memenuhi
@@ -32,9 +37,19 @@ class AccountController extends Controller
             ->orderBy('name')
             ->get();
 
+        // Dua query agregat kecil untuk seluruh daftar, bukan satu per kartu:
+        // kartu akun hanya perlu tahu kapan terakhir dicocokkan dan apakah
+        // ada sesi yang masih bisa dilanjutkan.
+        $accountIds = $accounts->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+        $lastReconciled = $this->reconciliations->lastReconciledDates($accountIds);
+        $inProgress = $this->reconciliations->inProgressIds($accountIds);
+
         return Inertia::render('accounts/Index', [
             'accounts' => $accounts
-                ->map(fn (Account $account): array => $this->present($account))
+                ->map(fn (Account $account): array => $this->present($account) + [
+                    'last_reconciled_at' => $lastReconciled[(int) $account->id] ?? null,
+                    'reconciliation_in_progress_id' => $inProgress[(int) $account->id] ?? null,
+                ])
                 ->values()
                 ->all(),
             'filters' => [

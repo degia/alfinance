@@ -12,6 +12,7 @@ import {
     Plus,
     RefreshCw,
     Repeat,
+    Scale,
     Trash2,
     TrendingDown,
     TrendingUp,
@@ -42,6 +43,7 @@ import {
     edit,
     index,
 } from '@/routes/transactions';
+import { show as reconciliationShow } from '@/routes/reconciliations';
 import { index as recurringIndex } from '@/routes/recurring-rules';
 import type {
     TransactionBalances,
@@ -82,6 +84,7 @@ const showFilters = ref(
         props.filters.tag_id !== null ||
         props.filters.type !== null ||
         props.filters.status !== null ||
+        props.filters.reconciled !== null ||
         props.filters.amount_min !== null ||
         props.filters.amount_max !== null ||
         props.filters.search !== null,
@@ -104,6 +107,23 @@ const statusOptions: { value: TransactionStatus; label: string }[] = [
     { value: 'pending', label: 'Menunggu konfirmasi' },
 ];
 
+const reconciledOptions: { value: string; label: string }[] = [
+    { value: '1', label: 'Sudah direkonsiliasi' },
+    { value: '0', label: 'Belum direkonsiliasi' },
+];
+
+/**
+ * Filter boolean dikirim sebagai '1'/'0' di query string, jadi prop-nya
+ * (boolean | null) perlu diterjemahkan ke nilai select dan sebaliknya.
+ */
+function reconciledToSelect(value: boolean | null): string {
+    if (value === null) {
+        return NONE;
+    }
+
+    return value ? '1' : '0';
+}
+
 const form = ref({
     from: props.filters.from ?? '',
     to: props.filters.to ?? '',
@@ -118,6 +138,7 @@ const form = ref({
     tag_id: props.filters.tag_id === null ? NONE : String(props.filters.tag_id),
     type: props.filters.type ?? NONE,
     status: props.filters.status ?? NONE,
+    reconciled: reconciledToSelect(props.filters.reconciled),
     amount_min: props.filters.amount_min ?? '',
     amount_max: props.filters.amount_max ?? '',
     search: props.filters.search ?? '',
@@ -137,6 +158,7 @@ watch(
             tag_id: next.tag_id === null ? NONE : String(next.tag_id),
             type: next.type ?? NONE,
             status: next.status ?? NONE,
+            reconciled: reconciledToSelect(next.reconciled),
             amount_min: next.amount_min ?? '',
             amount_max: next.amount_max ?? '',
             search: next.search ?? '',
@@ -167,6 +189,8 @@ function applyFilters(page = 1): void {
                 tag_id: value.tag_id === NONE ? undefined : value.tag_id,
                 type: value.type === NONE ? undefined : value.type,
                 status: value.status === NONE ? undefined : value.status,
+                reconciled:
+                    value.reconciled === NONE ? undefined : value.reconciled,
                 amount_min: value.amount_min || undefined,
                 amount_max: value.amount_max || undefined,
                 search: value.search || undefined,
@@ -178,9 +202,7 @@ function applyFilters(page = 1): void {
 
 function filterByAccount(accountId: number): void {
     form.value.account_id =
-        form.value.account_id === String(accountId)
-            ? NONE
-            : String(accountId);
+        form.value.account_id === String(accountId) ? NONE : String(accountId);
 
     applyFilters();
 }
@@ -194,6 +216,7 @@ function resetFilters(): void {
         tag_id: NONE,
         type: NONE,
         status: NONE,
+        reconciled: NONE,
         amount_min: '',
         amount_max: '',
         search: '',
@@ -334,7 +357,9 @@ function typeIcon(type: TransactionType) {
 
                     <p class="text-xs text-muted-foreground">
                         Total saldo
-                        <span class="font-semibold text-foreground tabular-nums">
+                        <span
+                            class="font-semibold text-foreground tabular-nums"
+                        >
                             {{ formatCurrency(balances.total) }}
                         </span>
                     </p>
@@ -391,9 +416,11 @@ function typeIcon(type: TransactionType) {
                             v-if="account.is_credit && account.credit_limit"
                             class="text-xs text-muted-foreground"
                         >
-                            Limit terpakai {{ account.credit_usage_percent ?? 0 }}%
-                            · sisa
-                            {{ formatCurrency(account.available_credit ?? '0') }}
+                            Limit terpakai
+                            {{ account.credit_usage_percent ?? 0 }}% · sisa
+                            {{
+                                formatCurrency(account.available_credit ?? '0')
+                            }}
                         </p>
                     </button>
 
@@ -566,6 +593,25 @@ function typeIcon(type: TransactionType) {
                             <SelectItem :value="NONE">Semua status</SelectItem>
                             <SelectItem
                                 v-for="option in statusOptions"
+                                :key="option.value"
+                                :value="option.value"
+                            >
+                                {{ option.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+
+                <div class="grid gap-2">
+                    <Label>Rekonsiliasi</Label>
+                    <Select v-model="form.reconciled">
+                        <SelectTrigger class="w-full shadow-neu-inset">
+                            <SelectValue placeholder="Semua" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem :value="NONE">Semua</SelectItem>
+                            <SelectItem
+                                v-for="option in reconciledOptions"
                                 :key="option.value"
                                 :value="option.value"
                             >
@@ -751,10 +797,20 @@ function typeIcon(type: TransactionType) {
                                         v-if="
                                             transaction.is_pending ||
                                             transaction.is_admin_fee ||
-                                            transaction.is_debt_payment
+                                            transaction.is_debt_payment ||
+                                            transaction.is_reconciled
                                         "
                                         class="mt-1 flex items-center justify-end gap-1"
                                     >
+                                        <Badge
+                                            v-if="transaction.is_reconciled"
+                                            variant="secondary"
+                                            class="gap-1 text-2xs"
+                                            :title="`Terkunci oleh rekonsiliasi ${transaction.reconciled_at ?? ''}`"
+                                        >
+                                            <Scale class="size-3" />
+                                            Direkonsiliasi
+                                        </Badge>
                                         <Badge
                                             v-if="transaction.is_admin_fee"
                                             variant="outline"
@@ -808,6 +864,29 @@ function typeIcon(type: TransactionType) {
                                                 <X class="size-4" />
                                             </Button>
                                         </template>
+
+                                        <!--
+                                            Transaksi yang sudah direkonsiliasi
+                                            terkunci: server menolak ubah/hapus
+                                            sampai sesinya dibuka kembali, jadi
+                                            tombolnya pun tidak ditawarkan.
+                                        -->
+                                        <Link
+                                            v-else-if="
+                                                transaction.is_reconciled
+                                            "
+                                            :href="
+                                                reconciliationShow(
+                                                    transaction.reconciliation_id ??
+                                                        0,
+                                                ).url
+                                            "
+                                            class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                                            title="Buka sesi rekonsiliasi yang mengunci transaksi ini"
+                                        >
+                                            <Scale class="size-3.5" />
+                                            Terkunci
+                                        </Link>
 
                                         <template v-else>
                                             <Button

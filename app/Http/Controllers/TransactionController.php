@@ -54,20 +54,13 @@ class TransactionController extends Controller
             'tag_id' => $request->tagId(),
             'type' => $request->type(),
             'status' => $request->status(),
+            'reconciled' => $request->reconciled(),
             'amount_min' => $request->amountMin(),
             'amount_max' => $request->amountMax(),
             'search' => $request->search(),
         ];
 
-        $transactions = Transaction::query()
-            ->occurredBetween($filters['from'], $filters['to'])
-            ->when($filters['account_id'] !== null, fn ($query) => $query->involvingAccount($filters['account_id']))
-            ->ofCategory($filters['category_id'])
-            ->taggedWith($filters['tag_id'])
-            ->when($filters['type'] !== null, fn ($query) => $query->ofType($filters['type']))
-            ->when($filters['status'] !== null, fn ($query) => $query->where('status', $filters['status']->value))
-            ->amountBetween($filters['amount_min'], $filters['amount_max'])
-            ->searching($filters['search'])
+        $transactions = $this->filteredQuery($filters)
             // Transaksi terbaru di atas; id sebagai tie-breaker supaya
             // halaman tidak bergetar saat dua transaksi punya tanggal sama.
             ->orderByDesc('occurred_at')
@@ -91,6 +84,7 @@ class TransactionController extends Controller
                 'adminFee:id,workspace_id,parent_transaction_id,amount,category_id',
                 'debtPayment:id,workspace_id,debt_id,transaction_id,amount,paid_at',
                 'debtPayment.debt:id,workspace_id,counterparty',
+                'reconciliation:id,workspace_id,account_id,statement_date,status',
             ])
             ->paginate($request->perPage())
             ->withQueryString();
@@ -106,6 +100,7 @@ class TransactionController extends Controller
                 'tag_id' => $filters['tag_id'],
                 'type' => $filters['type']?->value,
                 'status' => $filters['status']?->value,
+                'reconciled' => $filters['reconciled'],
                 'amount_min' => $filters['amount_min'],
                 'amount_max' => $filters['amount_max'],
                 'search' => $filters['search'],
@@ -318,7 +313,8 @@ class TransactionController extends Controller
 
     /**
      * Query transaksi yang sama persis dengan yang dipakai tabel, minus
-     * sorting/paginasi — dipakai ulang oleh {@see summary()}.
+     * sorting/paginasi — dipakai ulang oleh {@see index()} dan
+     * {@see summary()} supaya keduanya tidak pernah menyaring berbeda.
      *
      * @param  array<string, mixed>  $filters
      * @return Builder<Transaction>
@@ -332,6 +328,10 @@ class TransactionController extends Controller
             ->taggedWith($filters['tag_id'])
             ->when($filters['type'] !== null, fn ($query) => $query->ofType($filters['type']))
             ->when($filters['status'] !== null, fn ($query) => $query->where('status', $filters['status']->value))
+            ->when(
+                $filters['reconciled'] !== null,
+                fn ($query) => $filters['reconciled'] ? $query->reconciled() : $query->unreconciled(),
+            )
             ->amountBetween($filters['amount_min'], $filters['amount_max'])
             ->searching($filters['search']);
     }
@@ -577,6 +577,12 @@ class TransactionController extends Controller
             'debt_id' => $payment?->debt_id,
             'debt' => $payment?->debt?->only(['id', 'counterparty']),
             'is_debt_payment' => $payment !== null,
+            // Status rekonsiliasi. `is_reconciled` yang menentukan baris ini
+            // terkunci (tidak bisa diubah/dihapus); `reconciliation_id` tanpa
+            // kunci berarti baris sedang dicentang di sesi yang masih berjalan.
+            'is_reconciled' => $transaction->isReconciled(),
+            'reconciled_at' => $transaction->reconciled_at?->toDateString(),
+            'reconciliation_id' => $transaction->reconciliation_id,
         ];
     }
 

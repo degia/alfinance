@@ -24,6 +24,10 @@ export type AccountListItem = {
     notes: string | null;
     archived_at: string | null;
     is_archived: boolean;
+    /** Tanggal rekening koran terakhir yang sudah direkonsiliasi. */
+    last_reconciled_at: string | null;
+    /** Id sesi rekonsiliasi yang masih berjalan untuk akun ini, kalau ada. */
+    reconciliation_in_progress_id: number | null;
 };
 
 export type AccountFilters = {

@@ -33,6 +33,12 @@ use Illuminate\Support\Collection;
  * sebuah transfer dicatat sebagai `expense` biasa yang menunjuk transfer
  * induknya, supaya biayanya bisa ikut diperbarui/dihapus bersamanya.
  *
+ * `reconciliation_id` dan `reconciled_at` menandai pencocokan dengan rekening
+ * koran. Keduanya sengaja TIDAK fillable — sama seperti
+ * `accounts.cached_balance`, satu-satunya jalur tulis yang sah adalah
+ * `ReconciliationService`, supaya transaksi tidak bisa menyatakan dirinya
+ * sendiri sudah direkonsiliasi lewat form.
+ *
  * @property int $id
  * @property int $workspace_id
  * @property int $account_id
@@ -40,11 +46,13 @@ use Illuminate\Support\Collection;
  * @property int|null $category_id
  * @property int|null $parent_transaction_id
  * @property int|null $recurring_rule_id
+ * @property int|null $reconciliation_id
  * @property TransactionType $type
  * @property string $amount
  * @property string|null $note
  * @property CarbonImmutable $occurred_at
  * @property TransactionStatus $status
+ * @property CarbonImmutable|null $reconciled_at
  * @property int|null $created_by
  * @property int|null $updated_by
  * @property CarbonImmutable $created_at
@@ -77,11 +85,13 @@ class Transaction extends WorkspaceScopedModel
             'status' => TransactionStatus::class,
             'amount' => 'decimal:2',
             'occurred_at' => 'datetime',
+            'reconciled_at' => 'datetime',
             'account_id' => 'integer',
             'transfer_to_account_id' => 'integer',
             'category_id' => 'integer',
             'parent_transaction_id' => 'integer',
             'recurring_rule_id' => 'integer',
+            'reconciliation_id' => 'integer',
             'created_by' => 'integer',
             'updated_by' => 'integer',
         ];
@@ -184,6 +194,19 @@ class Transaction extends WorkspaceScopedModel
     public function adminFee(): HasOne
     {
         return $this->hasOne(self::class, 'parent_transaction_id');
+    }
+
+    /**
+     * Sesi rekonsiliasi yang mencocokkan transaksi ini, kalau ada.
+     *
+     * Terisi sejak user mencentangnya di lembar kerja — belum berarti
+     * terkunci. Kuncinya ada di `reconciled_at`, lihat {@see isReconciled()}.
+     *
+     * @return BelongsTo<Reconciliation, $this>
+     */
+    public function reconciliation(): BelongsTo
+    {
+        return $this->belongsTo(Reconciliation::class, 'reconciliation_id');
     }
 
     /**
@@ -292,6 +315,44 @@ class Transaction extends WorkspaceScopedModel
     }
 
     /**
+     * Transaksi yang sudah dikunci oleh sesi rekonsiliasi yang selesai.
+     *
+     * @param  Builder<$this>  $query
+     * @return Builder<$this>
+     */
+    public function scopeReconciled(Builder $query): Builder
+    {
+        return $query->whereNotNull('reconciled_at');
+    }
+
+    /**
+     * Transaksi yang belum pernah dicocokkan dengan rekening koran.
+     *
+     * @param  Builder<$this>  $query
+     * @return Builder<$this>
+     */
+    public function scopeUnreconciled(Builder $query): Builder
+    {
+        return $query->whereNull('reconciled_at');
+    }
+
+    /**
+     * Transaksi yang belum diklaim sesi mana pun — kandidat untuk lembar
+     * kerja rekonsiliasi berikutnya.
+     *
+     * Berbeda dengan {@see scopeUnreconciled()}: transaksi yang sedang
+     * dicentang di sesi berjalan sudah punya `reconciliation_id` walaupun
+     * `reconciled_at`-nya masih kosong, dan tidak boleh ikut diklaim sesi lain.
+     *
+     * @param  Builder<$this>  $query
+     * @return Builder<$this>
+     */
+    public function scopeUnclaimed(Builder $query): Builder
+    {
+        return $query->whereNull('reconciliation_id');
+    }
+
+    /**
      * Filter rentang nominal.
      *
      * Kolom `amount` bertipe DECIMAL(15,2), jadi pembanding harus berupa
@@ -364,6 +425,32 @@ class Transaction extends WorkspaceScopedModel
     public function isPending(): bool
     {
         return $this->status === TransactionStatus::Pending;
+    }
+
+    /**
+     * Transaksi ini sudah terkunci oleh sesi rekonsiliasi yang selesai.
+     *
+     * Terkunci berarti saldo akunnya sudah dinyatakan cocok dengan rekening
+     * koran. Mengubah nominal/tanggal/akunnya akan membuat sesi yang sudah
+     * ditutup berbohong, jadi `TransactionManager` menolaknya sampai sesi itu
+     * dibuka kembali.
+     */
+    public function isReconciled(): bool
+    {
+        return $this->reconciled_at !== null;
+    }
+
+    /**
+     * Dampak transaksi ini terhadap satu akun tertentu, dalam sen.
+     *
+     * Dipakai lembar kerja rekonsiliasi: dari sudut pandang akun yang sedang
+     * dicocokkan, sebuah transfer bisa berarti uang keluar (akun sumber) atau
+     * uang masuk (akun tujuan), dan tandanya harus mengikuti itu — bukan
+     * mengikuti tipe transaksinya.
+     */
+    public function balanceDeltaFor(int $accountId): int
+    {
+        return $this->balanceDeltas()[$accountId] ?? 0;
     }
 
     public function isPosted(): bool

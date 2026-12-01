@@ -9,6 +9,7 @@ use App\Http\Controllers\DebtController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\HitunganController;
 use App\Http\Controllers\NetWorthController;
+use App\Http\Controllers\ReconciliationController;
 use App\Http\Controllers\RecurringRuleController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\Settings\SidebarPreferenceController;
@@ -147,6 +148,29 @@ Route::middleware(['auth', 'verified', 'workspace.selected'])->group(function ()
 
     // Lampiran bukti: unduh lewat controller supaya tenant scope ikut berlaku.
     Route::get('attachments/{attachment}', [TransactionController::class, 'download'])->name('transactions.attachments.download');
+
+    /*
+    |----------------------------------------------------------------------
+    | Rekonsiliasi
+    |----------------------------------------------------------------------
+    | Mencocokkan catatan sebuah akun dengan rekening korannya. `mark`
+    | hanya menandai baris (tidak menyentuh saldo), sedangkan `complete`
+    | boleh membuat satu transaksi "Penyesuaian rekonsiliasi" — dan karena
+    | itu menyentuh `accounts.cached_balance`, jalannya lewat
+    | TransactionManager seperti modul lain.
+    |
+    | Sesi yang selesai mengunci transaksi di dalamnya. `reopen` adalah
+    | satu-satunya jalur yang boleh melepas kunci itu, jadi ia POST (punya
+    | efek samping: penyesuaiannya ikut ditarik dan saldo kembali).
+    | `destroy` hanya untuk sesi yang masih berjalan.
+    */
+    Route::get('reconciliations', [ReconciliationController::class, 'index'])->name('reconciliations.index');
+    Route::post('reconciliations', [ReconciliationController::class, 'store'])->name('reconciliations.store');
+    Route::get('reconciliations/{reconciliation}', [ReconciliationController::class, 'show'])->name('reconciliations.show');
+    Route::post('reconciliations/{reconciliation}/mark', [ReconciliationController::class, 'mark'])->name('reconciliations.mark');
+    Route::post('reconciliations/{reconciliation}/complete', [ReconciliationController::class, 'complete'])->name('reconciliations.complete');
+    Route::post('reconciliations/{reconciliation}/reopen', [ReconciliationController::class, 'reopen'])->name('reconciliations.reopen');
+    Route::delete('reconciliations/{reconciliation}', [ReconciliationController::class, 'destroy'])->name('reconciliations.destroy');
 
     /*
     |----------------------------------------------------------------------

@@ -10,6 +10,7 @@ import {
     LayoutGrid,
     Mail,
     Repeat,
+    Scale,
     ShieldCheck,
     Shapes,
     Tags,
@@ -43,6 +44,7 @@ import { index as debtsIndex } from '@/routes/debts';
 import { index as exportsIndex } from '@/routes/exports';
 import { index as hitunganIndex } from '@/routes/hitungan';
 import { index as netWorthIndex } from '@/routes/net-worth';
+import { index as reconciliationsIndex } from '@/routes/reconciliations';
 import { index as recurringRulesIndex } from '@/routes/recurring-rules';
 import { index as reportsIndex } from '@/routes/reports';
 import { index as tagsIndex } from '@/routes/tags';
@@ -75,6 +77,11 @@ const mainNavItems: NavItem[] = [
         title: 'Akun',
         href: accountsIndex(),
         icon: Wallet,
+    },
+    {
+        title: 'Rekonsiliasi',
+        href: reconciliationsIndex(),
+        icon: Scale,
     },
     {
         title: 'Anggaran',

@@ -50,6 +50,10 @@ class TransactionFilterRequest extends FormRequest
             'type' => ['nullable', Rule::in(TransactionType::values())],
             'status' => ['nullable', Rule::in(TransactionStatus::values())],
 
+            // Status rekonsiliasi: '1' sudah dicocokkan, '0' belum. Tidak
+            // diisi berarti keduanya ikut.
+            'reconciled' => ['nullable', 'boolean'],
+
             'amount_min' => ['nullable', 'decimal:0,2', 'min:0'],
             'amount_max' => ['nullable', 'decimal:0,2', 'gte:amount_min'],
 
@@ -88,6 +92,7 @@ class TransactionFilterRequest extends FormRequest
             'tag_id' => __('tag'),
             'type' => __('tipe transaksi'),
             'status' => __('status'),
+            'reconciled' => __('status rekonsiliasi'),
             'amount_min' => __('nominal minimum'),
             'amount_max' => __('nominal maksimum'),
             'search' => __('pencarian'),
@@ -121,6 +126,17 @@ class TransactionFilterRequest extends FormRequest
         $value = $this->input('status');
 
         return is_string($value) ? TransactionStatus::tryFrom($value) : null;
+    }
+
+    /**
+     * null = tanpa filter, true = sudah direkonsiliasi, false = belum.
+     *
+     * `filled()` dipakai, bukan `boolean()` langsung, supaya "tidak dikirim"
+     * dan "dikirim bernilai 0" tetap bisa dibedakan.
+     */
+    public function reconciled(): ?bool
+    {
+        return $this->filled('reconciled') ? $this->boolean('reconciled') : null;
     }
 
     public function from(): ?string

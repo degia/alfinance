@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { Archive, ArchiveRestore, Pencil, Plus, Wallet, X } from '@lucide/vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import {
+    Archive,
+    ArchiveRestore,
+    Pencil,
+    Plus,
+    Scale,
+    Wallet,
+    X,
+} from '@lucide/vue';
 import AccountIcon from '@/components/AccountIcon.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -24,6 +32,10 @@ import {
     formatDate,
 } from '@/lib/format';
 import { archive, index, restore, store, update } from '@/routes/accounts';
+import {
+    index as reconciliationsIndex,
+    show as reconciliationShow,
+} from '@/routes/reconciliations';
 import type {
     AccountFilters,
     AccountFormData,
@@ -451,7 +463,48 @@ function creditTone(percent: number): string {
                         </div>
                     </dl>
 
+                    <p
+                        v-if="!account.is_archived"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Rekonsiliasi terakhir
+                        {{
+                            account.last_reconciled_at
+                                ? formatDate(account.last_reconciled_at)
+                                : '— belum pernah'
+                        }}
+                    </p>
+
                     <div class="flex items-center justify-end gap-1">
+                        <Button
+                            v-if="!account.is_archived"
+                            :as-child="true"
+                            variant="ghost"
+                            size="sm"
+                            :aria-label="
+                                account.reconciliation_in_progress_id
+                                    ? 'Lanjutkan rekonsiliasi'
+                                    : 'Rekonsiliasi akun'
+                            "
+                        >
+                            <Link
+                                :href="
+                                    account.reconciliation_in_progress_id
+                                        ? reconciliationShow(
+                                              account.reconciliation_in_progress_id,
+                                          ).url
+                                        : reconciliationsIndex().url
+                                "
+                            >
+                                <Scale class="size-4" />
+                                {{
+                                    account.reconciliation_in_progress_id
+                                        ? 'Lanjutkan'
+                                        : 'Rekonsiliasi'
+                                }}
+                            </Link>
+                        </Button>
+
                         <Button
                             variant="ghost"
                             size="sm"

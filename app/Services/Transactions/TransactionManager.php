@@ -10,6 +10,7 @@ use App\Models\Attachment;
 use App\Models\RecurringRule;
 use App\Models\Transaction;
 use App\Services\Debt\DebtPaymentManager;
+use App\Services\Reconciliation\ReconciliationService;
 use App\Support\Money;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -120,6 +121,8 @@ class TransactionManager
         ?int $adminFeeCategoryId = null,
         ?int $debtId = null,
     ): Transaction {
+        $this->guardReconciled($transaction);
+
         $previousFee = $this->adminFees->find($transaction);
         $previousDebtPayment = $this->debtPayments->find($transaction);
         $previousDeltas = $this->mergeDeltas(
@@ -191,6 +194,8 @@ class TransactionManager
      */
     public function delete(Transaction $transaction): void
     {
+        $this->guardReconciled($transaction);
+
         $fee = $this->adminFees->find($transaction);
         $deltas = $this->mergeDeltas(
             $transaction->reversedBalanceDeltas(),
@@ -310,6 +315,27 @@ class TransactionManager
         ];
 
         return $this->create($attributes, $actorId, $rule->tag_ids ?? []);
+    }
+
+    /**
+     * Tolak perubahan pada transaksi yang sudah terkunci rekonsiliasi.
+     *
+     * Sesi rekonsiliasi yang selesai menyatakan "saldo akun per tanggal ini
+     * sama dengan rekening koran". Mengubah nominal, tanggal, atau akun salah
+     * satu barisnya membuat pernyataan itu diam-diam tidak benar lagi, dan
+     * saldo awal semua sesi sesudahnya ikut salah.
+     *
+     * Jalan keluarnya bukan memaksa lewat sini, melainkan membuka kembali
+     * sesinya ({@see ReconciliationService::reopen()}) — satu-satunya jalur
+     * yang boleh melepas kunci ini.
+     */
+    private function guardReconciled(Transaction $transaction): void
+    {
+        abort_if(
+            $transaction->isReconciled(),
+            422,
+            'Transaksi ini sudah direkonsiliasi. Buka kembali sesi rekonsiliasinya dulu untuk mengubah atau menghapusnya.',
+        );
     }
 
     /**
