@@ -59,7 +59,11 @@ export function prefersReducedMotion(): boolean {
  * skala waktu yang sama dengan animasi CSS.
  */
 export function motionDuration(
-    token: '--motion-fast' | '--motion-base' | '--motion-slow' | '--motion-slower',
+    token:
+        | '--motion-fast'
+        | '--motion-base'
+        | '--motion-slow'
+        | '--motion-slower',
 ): number {
     const fallbacks: Record<string, number> = {
         '--motion-fast': 150,
@@ -75,7 +79,9 @@ export function motionDuration(
     }
 
     const parsed = Number.parseFloat(
-        window.getComputedStyle(document.documentElement).getPropertyValue(token),
+        window
+            .getComputedStyle(document.documentElement)
+            .getPropertyValue(token),
     );
 
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;

@@ -33,6 +33,105 @@ class DashboardTest extends TestCase
         $response->assertOk();
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Pemilih periode
+    |--------------------------------------------------------------------------
+    | Daftar bulan harus berjangkar pada bulan berjalan. Kalau jangkarnya ikut
+    | bergeser mengikuti bulan yang dibuka, memilih bulan lampau membuat semua
+    | bulan sesudahnya hilang dari pilihan dan user terjebak di masa lalu.
+    */
+
+    public function test_the_month_picker_lists_the_last_two_years_ending_this_month(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-15 09:00:00'));
+
+        $user = User::factory()->withWorkspace()->create();
+        $workspace = $user->workspaces()->sole();
+
+        $this->actingAs($user)->withSession(['workspace_id' => $workspace->id])
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(function (Assert $page): void {
+                $options = $page->toArray()['props']['month_options'];
+
+                // 24 bulan terakhir, terbaru di atas.
+                $this->assertCount(24, $options);
+                $this->assertSame('2026-11', $options[0]['value']);
+                $this->assertSame('September 2026', $options[2]['label']);
+                $this->assertSame('2024-12', $options[23]['value']);
+            });
+    }
+
+    public function test_selecting_an_earlier_month_keeps_later_months_in_the_picker(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-15 09:00:00'));
+
+        $user = User::factory()->withWorkspace()->create();
+        $workspace = $user->workspaces()->sole();
+
+        // Bulan yang dibuka tidak boleh menggeser jangkar daftar: kalau ikut
+        // bergeser, Maret hanya menawarkan Maret dan bulan-bulan sebelumnya.
+        $this->actingAs($user)->withSession(['workspace_id' => $workspace->id])
+            ->get(route('dashboard', ['month' => '2026-03']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page): void {
+                $values = array_column($page->toArray()['props']['month_options'], 'value');
+
+                $this->assertSame('2026-11', $values[0]);
+                $this->assertContains('2026-11', $values);
+                $this->assertContains('2026-03', $values);
+
+                // Urutan tetap mundur tanpa lompatan, jadi bulan tepat setelah
+                // Maret ikut bisa dipilih.
+                $descending = $values;
+                rsort($descending);
+                $this->assertSame($descending, $values);
+
+                $march = array_search('2026-03', $values, true);
+                $this->assertSame('2026-04', $values[$march - 1]);
+            });
+    }
+
+    public function test_a_month_older_than_the_window_is_appended_instead_of_hidden(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-15 09:00:00'));
+
+        $user = User::factory()->withWorkspace()->create();
+        $workspace = $user->workspaces()->sole();
+
+        // Tautan lama tetap harus bisa menampilkan bulannya sendiri di dropdown.
+        $this->actingAs($user)->withSession(['workspace_id' => $workspace->id])
+            ->get(route('dashboard', ['month' => '2023-01']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page): void {
+                $values = array_column($page->toArray()['props']['month_options'], 'value');
+
+                $this->assertSame('2026-11', $values[0]);
+                $this->assertSame('2023-01', end($values));
+            });
+    }
+
+    public function test_a_future_month_does_not_hide_the_current_one(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-15 09:00:00'));
+
+        $user = User::factory()->withWorkspace()->create();
+        $workspace = $user->workspaces()->sole();
+
+        // URL yang disunting manual boleh menunjuk bulan mendatang; dropdown
+        // harus menampilkannya tanpa mengorbankan bulan berjalan.
+        $this->actingAs($user)->withSession(['workspace_id' => $workspace->id])
+            ->get(route('dashboard', ['month' => '2027-02']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page): void {
+                $values = array_column($page->toArray()['props']['month_options'], 'value');
+
+                $this->assertSame('2027-02', $values[0]);
+                $this->assertContains('2026-11', $values);
+            });
+    }
+
     public function test_the_total_balance_card_excludes_savings_accounts()
     {
         $user = User::factory()->withWorkspace()->create();

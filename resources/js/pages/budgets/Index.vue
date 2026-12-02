@@ -351,8 +351,12 @@ const summaryCards = computed(() => [
                                 </th>
                             </tr>
                         </thead>
-                        <tbody>
-                            <tr v-for="row in visibleRows" :key="row.id">
+                        <tbody class="motion-stagger">
+                            <tr
+                                v-for="(row, rowIndex) in visibleRows"
+                                :key="row.id"
+                                :style="staggerStyle(rowIndex)"
+                            >
                                 <th
                                     class="sticky left-0 z-10 bg-card px-3 py-2 text-left font-medium whitespace-nowrap"
                                     :class="
@@ -409,7 +413,7 @@ const summaryCards = computed(() => [
                                     <button
                                         v-if="cell.limit !== null"
                                         type="button"
-                                        class="neu-inset flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5"
+                                        class="neu-inset neu-highlightable flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5"
                                         :class="
                                             cell.month === props.month
                                                 ? 'ring-1 ring-primary/40'
@@ -428,7 +432,7 @@ const summaryCards = computed(() => [
                                             class="flex h-1.5 w-full overflow-hidden rounded-full bg-muted"
                                         >
                                             <span
-                                                class="h-full rounded-full"
+                                                class="neu-progress h-full rounded-full"
                                                 :class="
                                                     statusTone[cell.status].bar
                                                 "
@@ -555,48 +559,54 @@ const summaryCards = computed(() => [
                         <InputError :message="form.errors.limit_amount" />
                     </div>
 
-                    <div
-                        v-if="selectedChildren.length > 0"
-                        class="grid gap-3 rounded-xl border border-dashed p-3"
-                    >
-                        <div class="grid gap-1">
-                            <p class="text-sm font-medium">
-                                Limit sub-kategori (opsional)
-                            </p>
-                            <p class="text-xs text-muted-foreground">
-                                Kosongkan bila sub-kategori tidak perlu limit
-                                sendiri. Baris induk otomatis menghitung
-                                sub-kategori yang diisi.
-                            </p>
-                        </div>
+                    <CollapseTransition>
                         <div
-                            v-for="child in selectedChildren"
-                            :key="child.id"
-                            class="grid gap-1"
+                            v-if="selectedChildren.length > 0"
+                            class="grid gap-3 rounded-xl border border-dashed p-3"
                         >
-                            <Label
-                                :for="`budget-sub-${child.id}`"
-                                class="text-xs font-normal"
+                            <div class="grid gap-1">
+                                <p class="text-sm font-medium">
+                                    Limit sub-kategori (opsional)
+                                </p>
+                                <p class="text-xs text-muted-foreground">
+                                    Kosongkan bila sub-kategori tidak perlu
+                                    limit sendiri. Baris induk otomatis
+                                    menghitung sub-kategori yang diisi.
+                                </p>
+                            </div>
+                            <div
+                                v-for="child in selectedChildren"
+                                :key="child.id"
+                                class="grid gap-1"
                             >
-                                {{ child.name }}
-                            </Label>
-                            <Input
-                                :id="`budget-sub-${child.id}`"
-                                v-model="form.sub_limits[String(child.id)]"
-                                inputmode="numeric"
-                                placeholder="Opsional"
-                                class="shadow-neu-inset"
-                                :aria-invalid="
-                                    Boolean(
-                                        form.errors[`sub_limits.${child.id}`],
-                                    )
-                                "
-                            />
-                            <InputError
-                                :message="form.errors[`sub_limits.${child.id}`]"
-                            />
+                                <Label
+                                    :for="`budget-sub-${child.id}`"
+                                    class="text-xs font-normal"
+                                >
+                                    {{ child.name }}
+                                </Label>
+                                <Input
+                                    :id="`budget-sub-${child.id}`"
+                                    v-model="form.sub_limits[String(child.id)]"
+                                    inputmode="numeric"
+                                    placeholder="Opsional"
+                                    class="shadow-neu-inset"
+                                    :aria-invalid="
+                                        Boolean(
+                                            form.errors[
+                                                `sub_limits.${child.id}`
+                                            ],
+                                        )
+                                    "
+                                />
+                                <InputError
+                                    :message="
+                                        form.errors[`sub_limits.${child.id}`]
+                                    "
+                                />
+                            </div>
                         </div>
-                    </div>
+                    </CollapseTransition>
 
                     <DialogFooter>
                         <Button

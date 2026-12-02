@@ -18,6 +18,7 @@ import {
     UserCheck,
     UserX,
 } from '@lucide/vue';
+import CollapseTransition from '@/components/CollapseTransition.vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/composables/useAuth';
+import { staggerStyle } from '@/lib/motion';
 import { dashboard as adminDashboard } from '@/routes/admin';
 import {
     destroy as destroyUser,
@@ -365,202 +367,205 @@ function confirmPending(): void {
             </CardContent>
         </Card>
 
-        <div
-            v-if="users.data.length === 0"
-            class="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground"
-        >
-            Tidak ada pengguna yang cocok dengan filter ini.
-        </div>
+        <Transition name="rise" mode="out-in">
+            <div
+                v-if="users.data.length === 0"
+                class="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground"
+            >
+                Tidak ada pengguna yang cocok dengan filter ini.
+            </div>
 
-        <Card v-else class="rounded-2xl border-0 shadow-neu-flat">
-            <CardContent class="flex flex-col gap-2">
-                <div
-                    v-for="user in users.data"
-                    :key="user.id"
-                    class="flex flex-wrap items-center gap-3 rounded-xl p-3 hover:shadow-neu-flat-sm"
-                >
-                    <span
-                        class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-sm font-semibold text-primary"
+            <Card v-else class="rounded-2xl border-0 shadow-neu-flat">
+                <CardContent class="motion-stagger flex flex-col gap-2">
+                    <div
+                        v-for="(user, index) in users.data"
+                        :key="user.id"
+                        :style="staggerStyle(index)"
+                        class="neu-highlightable flex flex-wrap items-center gap-3 rounded-xl p-3"
                     >
-                        {{ user.name.charAt(0).toUpperCase() }}
-                    </span>
+                        <span
+                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-sm font-semibold text-primary"
+                        >
+                            {{ user.name.charAt(0).toUpperCase() }}
+                        </span>
 
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="truncate font-medium">
-                                {{ user.name }}
-                            </span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="truncate font-medium">
+                                    {{ user.name }}
+                                </span>
 
-                            <Badge
-                                v-if="user.role === 'admin'"
-                                class="text-2xs"
-                            >
-                                Admin
-                            </Badge>
-                            <Badge
-                                v-if="user.is_suspended"
-                                variant="destructive"
-                                class="text-2xs"
-                                :title="user.suspended_reason ?? undefined"
-                            >
-                                Ditangguhkan
-                            </Badge>
-                            <Badge
-                                v-if="!user.is_verified"
-                                variant="outline"
-                                class="text-2xs"
-                            >
-                                Belum verifikasi
-                            </Badge>
-                            <Badge
-                                v-if="user.two_factor_enabled"
-                                variant="secondary"
-                                class="text-2xs"
-                            >
-                                2FA
-                            </Badge>
-                            <span
-                                v-if="user.is_online"
-                                class="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
-                            >
+                                <Badge
+                                    v-if="user.role === 'admin'"
+                                    class="text-2xs"
+                                >
+                                    Admin
+                                </Badge>
+                                <Badge
+                                    v-if="user.is_suspended"
+                                    variant="destructive"
+                                    class="text-2xs"
+                                    :title="user.suspended_reason ?? undefined"
+                                >
+                                    Ditangguhkan
+                                </Badge>
+                                <Badge
+                                    v-if="!user.is_verified"
+                                    variant="outline"
+                                    class="text-2xs"
+                                >
+                                    Belum verifikasi
+                                </Badge>
+                                <Badge
+                                    v-if="user.two_factor_enabled"
+                                    variant="secondary"
+                                    class="text-2xs"
+                                >
+                                    2FA
+                                </Badge>
                                 <span
-                                    class="size-1.5 rounded-full bg-emerald-500"
-                                />
-                                Online
-                            </span>
-                        </div>
+                                    v-if="user.is_online"
+                                    class="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
+                                >
+                                    <span
+                                        class="size-1.5 rounded-full bg-emerald-500"
+                                    />
+                                    Online
+                                </span>
+                            </div>
 
-                        <p class="truncate text-xs text-muted-foreground">
-                            {{ user.email }}
-                        </p>
-                    </div>
-
-                    <dl
-                        class="hidden shrink-0 gap-6 text-xs text-muted-foreground md:flex"
-                    >
-                        <div>
-                            <dt>Login terakhir</dt>
-                            <dd class="text-foreground">
-                                {{ user.last_login_at_diff ?? 'Belum pernah' }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt>Workspace</dt>
-                            <dd class="text-foreground">
-                                {{ user.workspaces_count }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt>Terdaftar</dt>
-                            <dd class="text-foreground">
-                                {{ user.created_at_diff }}
-                            </dd>
-                        </div>
-                    </dl>
-
-                    <DropdownMenu>
-                        <DropdownMenuTrigger as-child>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                :aria-label="`Aksi untuk ${user.name}`"
-                                :disabled="processing"
-                            >
-                                <MoreHorizontal class="size-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-
-                        <DropdownMenuContent align="end" class="w-60">
-                            <DropdownMenuLabel class="truncate">
+                            <p class="truncate text-xs text-muted-foreground">
                                 {{ user.email }}
-                            </DropdownMenuLabel>
-                            <DropdownMenuSeparator />
+                            </p>
+                        </div>
 
-                            <DropdownMenuItem
-                                :disabled="isSelf(user)"
-                                @select="toggleRole(user)"
-                            >
-                                <component
-                                    :is="
+                        <dl
+                            class="hidden shrink-0 gap-6 text-xs text-muted-foreground md:flex"
+                        >
+                            <div>
+                                <dt>Login terakhir</dt>
+                                <dd class="text-foreground">
+                                    {{ user.last_login_at_diff ?? 'Belum pernah' }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>Workspace</dt>
+                                <dd class="text-foreground">
+                                    {{ user.workspaces_count }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>Terdaftar</dt>
+                                <dd class="text-foreground">
+                                    {{ user.created_at_diff }}
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <DropdownMenu>
+                            <DropdownMenuTrigger as-child>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    :aria-label="`Aksi untuk ${user.name}`"
+                                    :disabled="processing"
+                                >
+                                    <MoreHorizontal class="size-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+
+                            <DropdownMenuContent align="end" class="w-60">
+                                <DropdownMenuLabel class="truncate">
+                                    {{ user.email }}
+                                </DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+
+                                <DropdownMenuItem
+                                    :disabled="isSelf(user)"
+                                    @select="toggleRole(user)"
+                                >
+                                    <component
+                                        :is="
+                                            user.role === 'admin'
+                                                ? ShieldOff
+                                                : ShieldCheck
+                                        "
+                                        class="mr-2 size-4"
+                                    />
+                                    {{
                                         user.role === 'admin'
-                                            ? ShieldOff
-                                            : ShieldCheck
+                                            ? 'Turunkan jadi pengguna'
+                                            : 'Jadikan admin'
+                                    }}
+                                </DropdownMenuItem>
+
+                                <DropdownMenuItem
+                                    v-if="user.is_suspended"
+                                    @select="
+                                        send(unsuspendUser(user.id).url, 'post')
                                     "
-                                    class="mr-2 size-4"
-                                />
-                                {{
-                                    user.role === 'admin'
-                                        ? 'Turunkan jadi pengguna'
-                                        : 'Jadikan admin'
-                                }}
-                            </DropdownMenuItem>
+                                >
+                                    <UserCheck class="mr-2 size-4" />
+                                    Aktifkan kembali
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    v-else
+                                    :disabled="isSelf(user)"
+                                    @select="pending = { type: 'suspend', user }"
+                                >
+                                    <UserX class="mr-2 size-4" />
+                                    Tangguhkan akun
+                                </DropdownMenuItem>
 
-                            <DropdownMenuItem
-                                v-if="user.is_suspended"
-                                @select="
-                                    send(unsuspendUser(user.id).url, 'post')
-                                "
-                            >
-                                <UserCheck class="mr-2 size-4" />
-                                Aktifkan kembali
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                v-else
-                                :disabled="isSelf(user)"
-                                @select="pending = { type: 'suspend', user }"
-                            >
-                                <UserX class="mr-2 size-4" />
-                                Tangguhkan akun
-                            </DropdownMenuItem>
+                                <DropdownMenuSeparator />
 
-                            <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                    v-if="!user.is_verified"
+                                    @select="send(verifyEmail(user.id).url)"
+                                >
+                                    <BadgeCheck class="mr-2 size-4" />
+                                    Tandai email terverifikasi
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    v-if="!user.is_verified"
+                                    @select="send(resendVerification(user.id).url)"
+                                >
+                                    <MailCheck class="mr-2 size-4" />
+                                    Kirim ulang verifikasi
+                                </DropdownMenuItem>
 
-                            <DropdownMenuItem
-                                v-if="!user.is_verified"
-                                @select="send(verifyEmail(user.id).url)"
-                            >
-                                <BadgeCheck class="mr-2 size-4" />
-                                Tandai email terverifikasi
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                v-if="!user.is_verified"
-                                @select="send(resendVerification(user.id).url)"
-                            >
-                                <MailCheck class="mr-2 size-4" />
-                                Kirim ulang verifikasi
-                            </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    @select="send(passwordReset(user.id).url)"
+                                >
+                                    <KeyRound class="mr-2 size-4" />
+                                    Kirim tautan reset sandi
+                                </DropdownMenuItem>
 
-                            <DropdownMenuItem
-                                @select="send(passwordReset(user.id).url)"
-                            >
-                                <KeyRound class="mr-2 size-4" />
-                                Kirim tautan reset sandi
-                            </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    v-if="supportsForceLogout"
+                                    :disabled="isSelf(user)"
+                                    @select="send(forceLogout(user.id).url)"
+                                >
+                                    <LogOut class="mr-2 size-4" />
+                                    Putus semua sesi
+                                </DropdownMenuItem>
 
-                            <DropdownMenuItem
-                                v-if="supportsForceLogout"
-                                :disabled="isSelf(user)"
-                                @select="send(forceLogout(user.id).url)"
-                            >
-                                <LogOut class="mr-2 size-4" />
-                                Putus semua sesi
-                            </DropdownMenuItem>
+                                <DropdownMenuSeparator />
 
-                            <DropdownMenuSeparator />
-
-                            <DropdownMenuItem
-                                variant="destructive"
-                                :disabled="isSelf(user)"
-                                @select="pending = { type: 'delete', user }"
-                            >
-                                <Trash2 class="mr-2 size-4" />
-                                Hapus akun
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </div>
-            </CardContent>
-        </Card>
+                                <DropdownMenuItem
+                                    variant="destructive"
+                                    :disabled="isSelf(user)"
+                                    @select="pending = { type: 'delete', user }"
+                                >
+                                    <Trash2 class="mr-2 size-4" />
+                                    Hapus akun
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
+                </CardContent>
+            </Card>
+        </Transition>
 
         <div
             v-if="users.total > 0"
@@ -616,18 +621,20 @@ function confirmPending(): void {
                 </DialogDescription>
             </DialogHeader>
 
-            <div v-if="pending?.type === 'suspend'" class="grid gap-2">
-                <Label for="suspend-reason">Alasan (opsional)</Label>
-                <Input
-                    id="suspend-reason"
-                    v-model="suspendReason"
-                    v-focus
-                    maxlength="255"
-                    autocomplete="off"
-                    placeholder="Contoh: aktivitas mencurigakan"
-                    class="shadow-neu-inset"
-                />
-            </div>
+            <CollapseTransition>
+                <div v-if="pending?.type === 'suspend'" class="grid gap-2">
+                    <Label for="suspend-reason">Alasan (opsional)</Label>
+                    <Input
+                        id="suspend-reason"
+                        v-model="suspendReason"
+                        v-focus
+                        maxlength="255"
+                        autocomplete="off"
+                        placeholder="Contoh: aktivitas mencurigakan"
+                        class="shadow-neu-inset"
+                    />
+                </div>
+            </CollapseTransition>
 
             <DialogFooter class="gap-2">
                 <Button variant="secondary" @click="pending = null">

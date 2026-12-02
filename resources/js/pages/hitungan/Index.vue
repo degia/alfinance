@@ -10,6 +10,8 @@ import {
     TriangleAlert,
 } from '@lucide/vue';
 import AlertError from '@/components/AlertError.vue';
+import AnimatedNumber from '@/components/AnimatedNumber.vue';
+import CollapseTransition from '@/components/CollapseTransition.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -17,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { formatCurrency, formatDate, toNumber } from '@/lib/format';
+import { staggerStyle } from '@/lib/motion';
 import { save as saveHitungan } from '@/routes/hitungan';
 import type {
     HitunganIndexProps,
@@ -199,6 +202,11 @@ const isHealthy = computed(() => actualBalance.value >= 0);
 
 type SummaryCard = {
     label: string;
+    /**
+     * Nominal mentah untuk count-up. Null bila nilainya belum bisa dihitung
+     * atau bukan rupiah, sehingga kartu menampilkan `value` apa adanya.
+     */
+    amount: number | null;
     value: string;
     hint: string;
     tone: string;
@@ -209,12 +217,14 @@ type SummaryCard = {
 const summaryCards = computed<SummaryCard[]>(() => [
     {
         label: 'Rencana pengeluaran',
+        amount: planTotal.value,
         value: formatCurrency(planTotal.value),
         hint: `${rows.value.length} baris rencana`,
         tone: '',
     },
     {
         label: 'Saldo aktual',
+        amount: actualBalance.value,
         value: formatCurrency(actualBalance.value),
         hint: 'Saldo saat ini dikurangi total rencana',
         tone: isHealthy.value
@@ -223,6 +233,7 @@ const summaryCards = computed<SummaryCard[]>(() => [
     },
     {
         label: 'Nice to have',
+        amount: niceToHave.value,
         value: formatCurrency(niceToHave.value),
         hint: 'Saldo saat ini dikurangi saldo minimum dan rencana pengeluaran',
         tone:

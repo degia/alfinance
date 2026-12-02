@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { formatCurrency, formatDate, formatSignedCurrency } from '@/lib/format';
+import { staggerStyle } from '@/lib/motion';
 import {
     confirm as confirmRoute,
     create,
@@ -273,7 +274,7 @@ function typeIcon(type: TransactionType) {
             description="Setiap baris langsung memengaruhi saldo akunnya. Transfer memindahkan uang antar akun tanpa dianggap pendapatan."
         />
 
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="motion-stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Card class="rounded-2xl border-0 shadow-neu-flat">
                 <CardContent>
                     <p
@@ -281,10 +282,8 @@ function typeIcon(type: TransactionType) {
                     >
                         Pemasukan
                     </p>
-                    <p
-                        class="mt-1 text-xl font-semibold text-income tabular-nums"
-                    >
-                        {{ formatCurrency(summary.income) }}
+                    <p class="mt-1 text-xl font-semibold text-income">
+                        <AnimatedNumber :value="summary.income" />
                     </p>
                 </CardContent>
             </Card>
@@ -296,10 +295,8 @@ function typeIcon(type: TransactionType) {
                     >
                         Pengeluaran
                     </p>
-                    <p
-                        class="mt-1 text-xl font-semibold text-expense tabular-nums"
-                    >
-                        {{ formatCurrency(summary.expense) }}
+                    <p class="mt-1 text-xl font-semibold text-expense">
+                        <AnimatedNumber :value="summary.expense" />
                     </p>
                 </CardContent>
             </Card>
@@ -312,14 +309,14 @@ function typeIcon(type: TransactionType) {
                         Bersih (pemasukan − pengeluaran)
                     </p>
                     <p
-                        class="mt-1 text-xl font-semibold tabular-nums"
+                        class="mt-1 text-xl font-semibold"
                         :class="
                             Number(summary.net) < 0
                                 ? 'text-expense'
                                 : 'text-foreground'
                         "
                     >
-                        {{ formatCurrency(summary.net) }}
+                        <AnimatedNumber :value="summary.net" />
                     </p>
                 </CardContent>
             </Card>
@@ -331,8 +328,11 @@ function typeIcon(type: TransactionType) {
                     >
                         Menunggu konfirmasi
                     </p>
-                    <p class="mt-1 text-xl font-semibold tabular-nums">
-                        {{ summary.pending_count }}
+                    <p class="mt-1 text-xl font-semibold">
+                        <AnimatedNumber
+                            :value="summary.pending_count"
+                            format="plain"
+                        />
                     </p>
                 </CardContent>
             </Card>
@@ -357,81 +357,83 @@ function typeIcon(type: TransactionType) {
 
                     <p class="text-xs text-muted-foreground">
                         Total saldo
-                        <span
-                            class="font-semibold text-foreground tabular-nums"
-                        >
-                            {{ formatCurrency(balances.total) }}
+                        <span class="font-semibold text-foreground">
+                            <AnimatedNumber :value="balances.total" />
                         </span>
                     </p>
                 </div>
 
-                <div
-                    v-if="showBalances"
-                    class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-                >
-                    <button
-                        v-for="account in balances.accounts"
-                        :key="account.id"
-                        type="button"
-                        class="flex flex-col gap-2 rounded-xl p-3 text-left transition-colors hover:bg-accent"
-                        :class="{
-                            'bg-accent shadow-neu-inset':
-                                filters.account_id === account.id,
-                        }"
-                        :title="
-                            filters.account_id === account.id
-                                ? 'Klik untuk membatalkan filter akun ini'
-                                : 'Klik untuk memfilter transaksi akun ini'
-                        "
-                        @click="filterByAccount(account.id)"
+                <CollapseTransition>
+                    <div
+                        v-if="showBalances"
+                        class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
                     >
-                        <div class="flex items-center gap-3">
-                            <span
-                                class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
-                            >
-                                <AccountIcon :icon="account.type_icon" />
-                            </span>
-                            <div class="min-w-0">
-                                <p class="truncate text-sm font-medium">
-                                    {{ account.name }}
-                                </p>
-                                <p class="text-xs text-muted-foreground">
-                                    {{ account.type_label }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <p
-                            class="text-lg font-semibold tabular-nums"
-                            :class="
-                                Number(account.balance) < 0
-                                    ? 'text-expense'
-                                    : 'text-foreground'
+                        <button
+                            v-for="account in balances.accounts"
+                            :key="account.id"
+                            type="button"
+                            class="motion-lift flex flex-col gap-2 rounded-xl p-3 text-left hover:bg-accent"
+                            :class="{
+                                'bg-accent shadow-neu-inset':
+                                    filters.account_id === account.id,
+                            }"
+                            :title="
+                                filters.account_id === account.id
+                                    ? 'Klik untuk membatalkan filter akun ini'
+                                    : 'Klik untuk memfilter transaksi akun ini'
                             "
+                            @click="filterByAccount(account.id)"
                         >
-                            {{ formatCurrency(account.balance) }}
-                        </p>
+                            <div class="flex items-center gap-3">
+                                <span
+                                    class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
+                                >
+                                    <AccountIcon :icon="account.type_icon" />
+                                </span>
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-medium">
+                                        {{ account.name }}
+                                    </p>
+                                    <p class="text-xs text-muted-foreground">
+                                        {{ account.type_label }}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <p
+                                class="text-lg font-semibold tabular-nums"
+                                :class="
+                                    Number(account.balance) < 0
+                                        ? 'text-expense'
+                                        : 'text-foreground'
+                                "
+                            >
+                                {{ formatCurrency(account.balance) }}
+                            </p>
+
+                            <p
+                                v-if="account.is_credit && account.credit_limit"
+                                class="text-xs text-muted-foreground"
+                            >
+                                Limit terpakai
+                                {{ account.credit_usage_percent ?? 0 }}% · sisa
+                                {{
+                                    formatCurrency(
+                                        account.available_credit ?? '0',
+                                    )
+                                }}
+                            </p>
+                        </button>
 
                         <p
-                            v-if="account.is_credit && account.credit_limit"
-                            class="text-xs text-muted-foreground"
+                            v-if="balances.accounts.length === 0"
+                            class="text-sm text-muted-foreground sm:col-span-2 xl:col-span-4"
                         >
-                            Limit terpakai
-                            {{ account.credit_usage_percent ?? 0 }}% · sisa
-                            {{
-                                formatCurrency(account.available_credit ?? '0')
-                            }}
+                            Belum ada akun. Tambahkan akun dulu untuk mulai
+                            mencatat transaksi.
                         </p>
-                    </button>
-
-                    <p
-                        v-if="balances.accounts.length === 0"
-                        class="text-sm text-muted-foreground sm:col-span-2 xl:col-span-4"
-                    >
-                        Belum ada akun. Tambahkan akun dulu untuk mulai mencatat
-                        transaksi.
-                    </p>
-                </div>
+                    </div>
+                </CollapseTransition>
             </CardContent>
         </Card>
 

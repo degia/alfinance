@@ -463,12 +463,13 @@ function expenseChangeTone(value: string): string {
                                 </th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody class="motion-stagger">
                             <tr
-                                v-for="category in props.budget_vs_actual
-                                    .categories"
+                                v-for="(category, index) in props
+                                    .budget_vs_actual.categories"
                                 :key="category.category_id"
                                 class="border-b last:border-0"
+                                :style="staggerStyle(index)"
                             >
                                 <td class="max-w-48 px-4 py-3">
                                     <div class="flex items-center gap-2">
@@ -530,18 +531,18 @@ function expenseChangeTone(value: string): string {
                             <tr class="border-t">
                                 <td class="px-4 py-3">Total</td>
                                 <td class="px-4 py-3 text-right tabular-nums">
-                                    {{
-                                        formatCurrency(
-                                            props.budget_vs_actual.totals.limit,
-                                        )
-                                    }}
+                                    <AnimatedNumber
+                                        :value="
+                                            props.budget_vs_actual.totals.limit
+                                        "
+                                    />
                                 </td>
                                 <td class="px-4 py-3 text-right tabular-nums">
-                                    {{
-                                        formatCurrency(
-                                            props.budget_vs_actual.totals.used,
-                                        )
-                                    }}
+                                    <AnimatedNumber
+                                        :value="
+                                            props.budget_vs_actual.totals.used
+                                        "
+                                    />
                                 </td>
                                 <td
                                     class="px-4 py-3 text-right tabular-nums"
@@ -554,12 +555,12 @@ function expenseChangeTone(value: string): string {
                                             : ''
                                     "
                                 >
-                                    {{
-                                        formatCurrency(
+                                    <AnimatedNumber
+                                        :value="
                                             props.budget_vs_actual.totals
-                                                .remaining,
-                                        )
-                                    }}
+                                                .remaining
+                                        "
+                                    />
                                 </td>
                                 <td class="px-4 py-3 text-right tabular-nums">
                                     {{
@@ -603,18 +604,21 @@ function expenseChangeTone(value: string): string {
                     </h3>
                     <span class="text-xs text-muted-foreground">
                         Total
-                        {{ formatCurrency(props.expense_breakdown.total) }}
+                        <AnimatedNumber
+                            :value="props.expense_breakdown.total"
+                        />
                     </span>
                 </div>
 
                 <div class="grid gap-4 lg:grid-cols-2">
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-[420px] text-sm">
-                            <tbody>
+                            <tbody class="motion-stagger">
                                 <tr
-                                    v-for="item in expenseRows"
+                                    v-for="(item, index) in expenseRows"
                                     :key="item.category_id"
                                     class="border-b last:border-0"
+                                    :style="staggerStyle(index)"
                                 >
                                     <td class="px-4 py-3">
                                         <div class="flex items-center gap-2">
@@ -661,11 +665,12 @@ function expenseChangeTone(value: string): string {
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody class="motion-stagger">
                                 <tr
-                                    v-for="item in expenseRows"
+                                    v-for="(item, index) in expenseRows"
                                     :key="item.category_id"
                                     class="border-b last:border-0"
+                                    :style="staggerStyle(index)"
                                 >
                                     <td
                                         class="px-4 py-3 text-xs text-muted-foreground"
@@ -685,7 +690,10 @@ function expenseChangeTone(value: string): string {
                                         }}
                                     </td>
                                 </tr>
-                                <tr class="border-t font-medium">
+                                <tr
+                                    class="border-t font-medium"
+                                    :style="staggerStyle(expenseRows.length)"
+                                >
                                     <td class="px-4 py-3 text-xs">Total</td>
                                     <td
                                         v-for="month in props.expense_breakdown

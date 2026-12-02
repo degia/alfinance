@@ -116,6 +116,7 @@ function startSession(): void {
             </Button>
         </div>
 
+        <CollapseTransition>
         <Card
             v-if="showForm && canEdit"
             class="w-full max-w-3xl rounded-2xl border-0 shadow-neu-flat"
@@ -227,6 +228,7 @@ function startSession(): void {
                 </form>
             </CardContent>
         </Card>
+        </CollapseTransition>
 
         <div>
             <h3 class="mb-3 text-sm font-semibold">Status per akun</h3>
@@ -239,11 +241,13 @@ function startSession(): void {
                 merekonsiliasi.
             </div>
 
-            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div
+                class="motion-stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+            >
                 <Card
                     v-for="account in accounts"
                     :key="account.id"
-                    class="rounded-2xl border-0 shadow-neu-flat"
+                    class="motion-lift rounded-2xl border-0 shadow-neu-flat"
                 >
                     <CardContent class="flex flex-col gap-4">
                         <div class="flex items-start justify-between gap-3">
@@ -284,7 +288,9 @@ function startSession(): void {
                                         : 'text-foreground'
                                 "
                             >
-                                {{ formatCurrency(account.cached_balance) }}
+                                <AnimatedNumber
+                                    :value="account.cached_balance"
+                                />
                             </p>
                         </div>
 
@@ -343,11 +349,12 @@ function startSession(): void {
 
             <Card v-else class="rounded-2xl border-0 py-0 shadow-neu-flat">
                 <CardContent class="p-0">
-                    <div class="divide-y md:hidden">
+                    <div class="motion-stagger divide-y md:hidden">
                         <div
-                            v-for="session in history"
+                            v-for="(session, index) in history"
                             :key="`mobile-${session.id}`"
                             class="flex flex-col gap-3 px-4 py-4"
+                            :style="staggerStyle(index)"
                         >
                             <div class="flex items-start justify-between gap-3">
                                 <div class="min-w-0">

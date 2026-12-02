@@ -6,6 +6,7 @@ import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { staggerStyle } from '@/lib/motion';
 import { dashboard as adminDashboard } from '@/routes/admin';
 import {
     exportMethod as exportEmails,

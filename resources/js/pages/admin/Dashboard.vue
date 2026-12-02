@@ -337,7 +337,7 @@ function formatNumber(value: number): string {
                         description="Layanan yang menopang aplikasi"
                     />
 
-                    <ul class="flex flex-col gap-3">
+                    <ul class="motion-stagger flex flex-col gap-3">
                         <li
                             v-for="check in systemStatus"
                             :key="check.name"
