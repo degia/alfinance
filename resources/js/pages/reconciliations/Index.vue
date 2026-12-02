@@ -3,6 +3,8 @@ import { computed, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowRight, Play, Plus, Scale } from '@lucide/vue';
 import AccountIcon from '@/components/AccountIcon.vue';
+import AnimatedNumber from '@/components/AnimatedNumber.vue';
+import CollapseTransition from '@/components/CollapseTransition.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +22,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { formatCurrency, formatDate } from '@/lib/format';
+import { staggerStyle } from '@/lib/motion';
 import { show, store } from '@/routes/reconciliations';
 import type {
     Reconciliation,

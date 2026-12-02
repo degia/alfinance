@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import {
     Breadcrumb,
     BreadcrumbItem,
@@ -14,12 +15,22 @@ type Props = {
     breadcrumbs: BreadcrumbItemType[];
 };
 
-defineProps<Props>();
+const props = defineProps<Props>();
+
+/**
+ * Header tidak ikut di-mount ulang saat navigasi Inertia, jadi animasi masuk
+ * breadcrumb tidak akan terpicu sendiri. Kunci dari isi trail-nya membuat
+ * daftar dirender ulang — dan ikut bergeser masuk — setiap kali jalurnya
+ * benar-benar berubah.
+ */
+const trailKey = computed(() =>
+    props.breadcrumbs.map((item) => item.title).join('/'),
+);
 </script>
 
 <template>
     <Breadcrumb>
-        <BreadcrumbList>
+        <BreadcrumbList :key="trailKey" class="motion-slide">
             <template v-for="(item, index) in breadcrumbs" :key="index">
                 <BreadcrumbItem>
                     <template v-if="index === breadcrumbs.length - 1">

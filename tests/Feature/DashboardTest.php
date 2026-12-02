@@ -11,6 +11,7 @@ use App\Models\Workspace;
 use App\Services\Dashboard\DashboardAggregator;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase

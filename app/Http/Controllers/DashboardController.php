@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\AuthorizesWorkspaceData;
 use App\Services\Dashboard\DashboardService;
 use App\Support\MonthPeriod;
 use App\Support\Workspace\ActiveWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,6 +25,11 @@ use Inertia\Response;
 class DashboardController extends Controller
 {
     use AuthorizesWorkspaceData;
+
+    /**
+     * Berapa bulan ke belakang yang ditawarkan pemilih periode.
+     */
+    private const MONTH_OPTION_WINDOW = 24;
 
     public function __construct(private readonly DashboardService $dashboard) {}
 
@@ -49,6 +55,53 @@ class DashboardController extends Controller
         return Inertia::render('Dashboard', [
             ...$overview,
             'trend_options' => DashboardService::TREND_OPTIONS,
+            'month_options' => $this->monthOptions($month),
         ]);
+    }
+
+    /**
+     * Pilihan bulan untuk pemilih periode di halaman dashboard.
+     *
+     * Daftarnya berjangkar pada bulan BERJALAN, bukan pada bulan yang sedang
+     * dibuka. Bila jangkarnya ikut bergeser, memilih bulan lampau akan
+     * menggeser seluruh daftar ke belakang: bulan-bulan sesudahnya — termasuk
+     * bulan berjalan — hilang dari pilihan, sehingga user tidak punya cara
+     * kembali ke depan tanpa menyunting URL.
+     *
+     * Bila user membuka tautan lama yang bulannya lebih tua dari jendela
+     * default, daftar diperpanjang ke belakang sampai bulan itu tercakup.
+     * Bulan mendatang (dari URL yang disunting manual) diletakkan paling atas
+     * supaya pemilih tetap menampilkan nilai yang sedang dibuka.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    private function monthOptions(?CarbonImmutable $selected): array
+    {
+        $current = CarbonImmutable::now()->startOfMonth();
+        $newest = $current;
+        $oldest = $current->subMonthsNoOverflow(self::MONTH_OPTION_WINDOW - 1);
+
+        if ($selected !== null) {
+            $selected = $selected->startOfMonth();
+
+            if ($selected->greaterThan($current)) {
+                $newest = $selected;
+            } elseif ($selected->lessThan($oldest)) {
+                $oldest = $selected;
+            }
+        }
+
+        $options = [];
+
+        for ($month = $newest; $month->greaterThanOrEqualTo($oldest); $month = $month->subMonthNoOverflow()) {
+            $key = MonthPeriod::key($month);
+
+            $options[] = [
+                'value' => $key,
+                'label' => MonthPeriod::longLabel($key),
+            ];
+        }
+
+        return $options;
     }
 }

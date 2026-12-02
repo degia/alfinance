@@ -120,9 +120,16 @@ export type DashboardRecentTransaction = {
     category: { id: number; name: string; color: string } | null;
 };
 
+/** Satu pilihan bulan di pemilih periode dashboard. */
+export type DashboardMonthOption = {
+    value: string;
+    label: string;
+};
+
 export type DashboardProps = {
     month: string;
     month_label: string;
+    month_options: DashboardMonthOption[];
     trend_months: number;
     kpi: DashboardKpi;
     cash_flow: CashFlowTrend;

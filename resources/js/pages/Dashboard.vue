@@ -17,6 +17,7 @@ import {
 } from 'chart.js';
 import { Head, router } from '@inertiajs/vue3';
 import { ArrowDownRight, ArrowUpRight, HeartPulse, Minus } from '@lucide/vue';
+import AnimatedNumber from '@/components/AnimatedNumber.vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -68,33 +69,23 @@ const props = defineProps<DashboardProps>();
 | Periode
 |--------------------------------------------------------------------------
 | Bulan yang ditampilkan ikut query string, jadi pilihan user bisa di-share
-| dan tombol "kembali" tetap masuk akal. Server yang memvalidasi formatnya.
+| dan tombol "kembali" tetap masuk akal. Server yang memvalidasi formatnya
+| sekaligus menyusun daftar pilihannya: daftar itu harus selalu memuat bulan
+| berjalan walau user sedang membuka bulan lampau, dan aturan itu lebih mudah
+| diuji di sana daripada di komponen.
 */
 const monthInput = ref(props.month);
-const monthOptions = computed(() => buildMonthOptions(props.month));
 
-function buildMonthOptions(
-    current: string,
-): { value: string; label: string }[] {
-    const [year, month] = current.split('-').map(Number);
-    const options: { value: string; label: string }[] = [];
-    const cursor = new Date(Date.UTC(year, month - 1, 1));
-
-    for (let index = 0; index < 24; index++) {
-        const value = cursor.toISOString().slice(0, 7);
-        const label = new Intl.DateTimeFormat('id-ID', {
-            month: 'long',
-            year: 'numeric',
-            timeZone: 'UTC',
-        }).format(cursor);
-
-        options.push({ value, label });
-
-        cursor.setUTCMonth(cursor.getUTCMonth() - 1);
-    }
-
-    return options;
-}
+// `preserveState` membuat komponen ini tidak dibuat ulang saat pindah bulan,
+// jadi nilai yang terikat ke `<select>` harus disusulkan ketika props berubah
+// dari luar (tombol back/forward browser) — kalau tidak, pilihan yang terlihat
+// tertinggal di bulan sebelumnya.
+watch(
+    () => props.month,
+    (month) => {
+        monthInput.value = month;
+    },
+);
 
 function applyMonth(month: string): void {
     if (month === props.month) {
@@ -557,7 +548,7 @@ watch(resolvedAppearance, () => {
                     @change="applyMonth(monthInput)"
                 >
                     <option
-                        v-for="option in monthOptions"
+                        v-for="option in props.month_options"
                         :key="option.value"
                         :value="option.value"
                     >
@@ -592,7 +583,7 @@ watch(resolvedAppearance, () => {
             tidak menjumlahkan transaksi secara langsung.
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="motion-stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Card
                 v-for="card in kpiCards"
                 :key="card.key"
@@ -610,7 +601,7 @@ watch(resolvedAppearance, () => {
                             card.key === 'net_cash_flow' ? netCashFlowTone : ''
                         "
                     >
-                        {{ formatCurrency(card.value) }}
+                        <AnimatedNumber :value="card.value" />
                     </p>
                     <p class="mt-1 text-xs text-muted-foreground">
                         {{ card.hint }}
@@ -642,7 +633,7 @@ watch(resolvedAppearance, () => {
                         Saldo total
                     </p>
                     <p class="mt-1 text-xl font-semibold">
-                        {{ formatCurrency(props.kpi.total_balance) }}
+                        <AnimatedNumber :value="props.kpi.total_balance" />
                     </p>
                     <p class="mt-1 text-xs text-muted-foreground">
                         Akun aktif non-liabilitas ·
@@ -758,7 +749,7 @@ watch(resolvedAppearance, () => {
 
                     <ul
                         v-if="props.expense_breakdown.has_data"
-                        class="flex flex-col gap-2"
+                        class="motion-stagger flex flex-col gap-2"
                     >
                         <li
                             v-for="item in props.expense_breakdown.items.slice(
@@ -808,7 +799,10 @@ watch(resolvedAppearance, () => {
 
                     <div class="flex items-end gap-2">
                         <span class="text-4xl font-semibold tabular-nums">
-                            {{ props.health.score }}
+                            <AnimatedNumber
+                                :value="props.health.score"
+                                format="plain"
+                            />
                         </span>
                         <span class="pb-1 text-xs text-muted-foreground">
                             / 100
@@ -894,11 +888,11 @@ watch(resolvedAppearance, () => {
                         Belum ada transaksi di workspace ini.
                     </p>
 
-                    <ul v-else class="flex flex-col gap-1">
+                    <ul v-else class="motion-stagger flex flex-col gap-1">
                         <li
                             v-for="transaction in props.recent_transactions"
                             :key="transaction.id"
-                            class="neu-inset flex items-center justify-between gap-3 rounded-lg px-3 py-2"
+                            class="neu-inset neu-highlightable flex items-center justify-between gap-3 rounded-lg px-3 py-2"
                         >
                             <div class="min-w-0">
                                 <p class="truncate text-sm font-medium">

@@ -10,8 +10,15 @@ const props = defineProps<SkeletonProps>()
 </script>
 
 <template>
+  <!--
+    Kilau bergerak (`motion-shimmer`) memberi sinyal "sedang memuat" yang
+    lebih jelas daripada pulse opacity, dan otomatis berhenti saat pengguna
+    memilih reduced motion.
+  -->
   <div
     data-slot="skeleton"
-    :class="cn('animate-pulse rounded-md bg-primary/10', props.class)"
-  />
+    :class="cn('relative overflow-hidden rounded-md bg-primary/10', props.class)"
+  >
+    <span aria-hidden="true" class="motion-shimmer absolute inset-0" />
+  </div>
 </template>

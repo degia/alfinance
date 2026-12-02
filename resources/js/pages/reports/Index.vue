@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import { FileBarChart, Search, X } from '@lucide/vue';
+import AnimatedNumber from '@/components/AnimatedNumber.vue';
+import CollapseTransition from '@/components/CollapseTransition.vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,6 +19,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { formatCurrency, toNumber } from '@/lib/format';
+import { staggerStyle } from '@/lib/motion';
 import { index as reportsIndex } from '@/routes/reports';
 import type {
     BudgetMatrixCategory,
@@ -227,19 +230,21 @@ function expenseChangeTone(value: string): string {
                         Terapkan filter
                     </Button>
 
-                    <Button
-                        v-if="
-                            hasActiveFilters ||
-                            dateToMonth(fromInput) !== props.filters.from ||
-                            dateToMonth(toInput) !== props.filters.to
-                        "
-                        variant="ghost"
-                        class="gap-2"
-                        @click="clearFilters"
-                    >
-                        <X class="size-4" />
-                        Reset
-                    </Button>
+                    <Transition name="pop">
+                        <Button
+                            v-if="
+                                hasActiveFilters ||
+                                dateToMonth(fromInput) !== props.filters.from ||
+                                dateToMonth(toInput) !== props.filters.to
+                            "
+                            variant="ghost"
+                            class="gap-2"
+                            @click="clearFilters"
+                        >
+                            <X class="size-4" />
+                            Reset
+                        </Button>
+                    </Transition>
                 </div>
 
                 <p class="w-full text-xs text-muted-foreground">
@@ -266,7 +271,7 @@ function expenseChangeTone(value: string): string {
         <!-- Arus kas -->
         <Card
             v-if="activeTab === 'cash_flow' && props.cash_flow.has_data"
-            class="rounded-2xl border-0 shadow-neu-flat"
+            class="motion-rise rounded-2xl border-0 shadow-neu-flat"
         >
             <CardContent class="flex flex-col gap-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -299,11 +304,12 @@ function expenseChangeTone(value: string): string {
                                 <th class="px-4 py-3 text-right">Transaksi</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody class="motion-stagger">
                             <tr
-                                v-for="point in cashFlowRows"
+                                v-for="(point, index) in cashFlowRows"
                                 :key="point.month"
                                 class="border-b last:border-0"
+                                :style="staggerStyle(index)"
                             >
                                 <td class="px-4 py-3 font-medium">
                                     {{ point.label }}
@@ -342,18 +348,14 @@ function expenseChangeTone(value: string): string {
                             <tr class="border-t">
                                 <td class="px-4 py-3">Total</td>
                                 <td class="px-4 py-3 text-right tabular-nums">
-                                    {{
-                                        formatCurrency(
-                                            props.cash_flow.totals.income,
-                                        )
-                                    }}
+                                    <AnimatedNumber
+                                        :value="props.cash_flow.totals.income"
+                                    />
                                 </td>
                                 <td class="px-4 py-3 text-right tabular-nums">
-                                    {{
-                                        formatCurrency(
-                                            props.cash_flow.totals.expense,
-                                        )
-                                    }}
+                                    <AnimatedNumber
+                                        :value="props.cash_flow.totals.expense"
+                                    />
                                 </td>
                                 <td
                                     class="px-4 py-3 text-right tabular-nums"
@@ -364,22 +366,21 @@ function expenseChangeTone(value: string): string {
                                         )
                                     "
                                 >
-                                    {{
-                                        formatCurrency(
-                                            props.cash_flow.totals
-                                                .net_cash_flow,
-                                        )
-                                    }}
+                                    <AnimatedNumber
+                                        :value="
+                                            props.cash_flow.totals.net_cash_flow
+                                        "
+                                    />
                                 </td>
                                 <td
                                     class="px-4 py-3 text-right text-muted-foreground tabular-nums"
                                 >
-                                    {{
-                                        formatCurrency(
+                                    <AnimatedNumber
+                                        :value="
                                             props.cash_flow.totals
-                                                .total_transfer,
-                                        )
-                                    }}
+                                                .total_transfer
+                                        "
+                                    />
                                 </td>
                                 <td />
                             </tr>
@@ -402,7 +403,7 @@ function expenseChangeTone(value: string): string {
 
         <Card
             v-else-if="activeTab === 'cash_flow'"
-            class="rounded-2xl border-0 shadow-neu-flat"
+            class="motion-rise rounded-2xl border-0 shadow-neu-flat"
         >
             <CardContent>
                 <p
@@ -416,7 +417,7 @@ function expenseChangeTone(value: string): string {
         <!-- Budget vs realisasi -->
         <Card
             v-if="activeTab === 'budget' && props.budget_vs_actual.has_data"
-            class="rounded-2xl border-0 shadow-neu-flat"
+            class="motion-rise rounded-2xl border-0 shadow-neu-flat"
         >
             <CardContent class="flex flex-col gap-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -578,7 +579,7 @@ function expenseChangeTone(value: string): string {
 
         <Card
             v-else-if="activeTab === 'budget'"
-            class="rounded-2xl border-0 shadow-neu-flat"
+            class="motion-rise rounded-2xl border-0 shadow-neu-flat"
         >
             <CardContent>
                 <p
@@ -593,7 +594,7 @@ function expenseChangeTone(value: string): string {
         <!-- Komposisi pengeluaran -->
         <Card
             v-if="activeTab === 'expense' && props.expense_breakdown.has_data"
-            class="rounded-2xl border-0 shadow-neu-flat"
+            class="motion-rise rounded-2xl border-0 shadow-neu-flat"
         >
             <CardContent class="flex flex-col gap-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -709,7 +710,7 @@ function expenseChangeTone(value: string): string {
 
         <Card
             v-else-if="activeTab === 'expense'"
-            class="rounded-2xl border-0 shadow-neu-flat"
+            class="motion-rise rounded-2xl border-0 shadow-neu-flat"
         >
             <CardContent>
                 <p

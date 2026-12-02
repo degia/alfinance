@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, Pencil, Plus, Trash2 } from '@lucide/vue';
+import AnimatedNumber from '@/components/AnimatedNumber.vue';
+import CollapseTransition from '@/components/CollapseTransition.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -26,6 +28,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { formatCurrency, formatDate } from '@/lib/format';
+import { staggerStyle } from '@/lib/motion';
 import {
     destroy as destroyDebt,
     edit as editDebt,

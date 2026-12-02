@@ -11,6 +11,8 @@ import {
     X,
 } from '@lucide/vue';
 import AccountIcon from '@/components/AccountIcon.vue';
+import AnimatedNumber from '@/components/AnimatedNumber.vue';
+import CollapseTransition from '@/components/CollapseTransition.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -26,11 +28,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import {
-    formatCurrency,
-    formatCurrencyPrecise,
-    formatDate,
-} from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import { archive, index, restore, store, update } from '@/routes/accounts';
 import {
     index as reconciliationsIndex,
@@ -179,8 +177,8 @@ function creditTone(percent: number): string {
                     <span class="text-xs text-muted-foreground"
                         >Total saldo</span
                     >
-                    <span class="text-sm font-semibold tabular-nums">
-                        {{ formatCurrency(totalBalance) }}
+                    <span class="text-sm font-semibold">
+                        <AnimatedNumber :value="totalBalance" />
                     </span>
                 </CardContent>
             </Card>
@@ -261,80 +259,92 @@ function creditTone(percent: number): string {
                                     Boolean(form.errors.initial_balance)
                                 "
                             />
-                            <p
-                                v-if="isEditing"
-                                class="text-xs text-muted-foreground"
-                            >
-                                Mengubah saldo awal menggeser saldo saat ini
-                                sebesar selisihnya. Saldo transaksi tidak
-                                ditimpa.
-                            </p>
+                            <Transition name="rise">
+                                <p
+                                    v-if="isEditing"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    Mengubah saldo awal menggeser saldo saat
+                                    ini sebesar selisihnya. Saldo transaksi
+                                    tidak ditimpa.
+                                </p>
+                            </Transition>
                             <InputError
                                 :message="form.errors.initial_balance"
                             />
                         </div>
 
-                        <div v-if="isCredit" class="grid gap-2">
-                            <Label for="account-limit">Limit kredit</Label>
-                            <Input
-                                id="account-limit"
-                                v-model="form.credit_limit"
-                                name="credit_limit"
-                                type="text"
-                                inputmode="decimal"
-                                required
-                                placeholder="10000000"
-                                class="shadow-neu-inset"
-                                :aria-invalid="
-                                    Boolean(form.errors.credit_limit)
-                                "
-                            />
-                            <InputError :message="form.errors.credit_limit" />
-                        </div>
+                        <CollapseTransition>
+                            <div v-if="isCredit" class="grid gap-2">
+                                <Label for="account-limit">Limit kredit</Label>
+                                <Input
+                                    id="account-limit"
+                                    v-model="form.credit_limit"
+                                    name="credit_limit"
+                                    type="text"
+                                    inputmode="decimal"
+                                    required
+                                    placeholder="10000000"
+                                    class="shadow-neu-inset"
+                                    :aria-invalid="
+                                        Boolean(form.errors.credit_limit)
+                                    "
+                                />
+                                <InputError
+                                    :message="form.errors.credit_limit"
+                                />
+                            </div>
+                        </CollapseTransition>
                     </div>
 
-                    <div v-if="isCredit" class="grid gap-4 md:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="account-billing-day">
-                                Tanggal cetak tagihan
-                            </Label>
-                            <Input
-                                id="account-billing-day"
-                                v-model="form.billing_day"
-                                name="billing_day"
-                                type="number"
-                                min="1"
-                                max="31"
-                                required
-                                placeholder="5"
-                                class="shadow-neu-inset"
-                                :aria-invalid="Boolean(form.errors.billing_day)"
-                            />
-                            <p class="text-xs text-muted-foreground">
-                                Tanggal dalam bulan (1–31).
-                            </p>
-                            <InputError :message="form.errors.billing_day" />
-                        </div>
+                    <CollapseTransition>
+                        <div v-if="isCredit" class="grid gap-4 md:grid-cols-2">
+                            <div class="grid gap-2">
+                                <Label for="account-billing-day">
+                                    Tanggal cetak tagihan
+                                </Label>
+                                <Input
+                                    id="account-billing-day"
+                                    v-model="form.billing_day"
+                                    name="billing_day"
+                                    type="number"
+                                    min="1"
+                                    max="31"
+                                    required
+                                    placeholder="5"
+                                    class="shadow-neu-inset"
+                                    :aria-invalid="
+                                        Boolean(form.errors.billing_day)
+                                    "
+                                />
+                                <p class="text-xs text-muted-foreground">
+                                    Tanggal dalam bulan (1–31).
+                                </p>
+                                <InputError
+                                    :message="form.errors.billing_day"
+                                />
+                            </div>
 
-                        <div class="grid gap-2">
-                            <Label for="account-due-day">
-                                Tanggal jatuh tempo
-                            </Label>
-                            <Input
-                                id="account-due-day"
-                                v-model="form.due_day"
-                                name="due_day"
-                                type="number"
-                                min="1"
-                                max="31"
-                                required
-                                placeholder="25"
-                                class="shadow-neu-inset"
-                                :aria-invalid="Boolean(form.errors.due_day)"
-                            />
-                            <InputError :message="form.errors.due_day" />
+                            <div class="grid gap-2">
+                                <Label for="account-due-day">
+                                    Tanggal jatuh tempo
+                                </Label>
+                                <Input
+                                    id="account-due-day"
+                                    v-model="form.due_day"
+                                    name="due_day"
+                                    type="number"
+                                    min="1"
+                                    max="31"
+                                    required
+                                    placeholder="25"
+                                    class="shadow-neu-inset"
+                                    :aria-invalid="Boolean(form.errors.due_day)"
+                                />
+                                <InputError :message="form.errors.due_day" />
+                            </div>
                         </div>
-                    </div>
+                    </CollapseTransition>
 
                     <div class="flex justify-end">
                         <Button
@@ -363,7 +373,7 @@ function creditTone(percent: number): string {
             }}
         </div>
 
-        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div class="motion-stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <Card
                 v-for="account in accounts"
                 :key="account.id"
@@ -399,14 +409,17 @@ function creditTone(percent: number): string {
                     <div>
                         <p class="text-xs text-muted-foreground">Saldo</p>
                         <p
-                            class="text-xl font-semibold tabular-nums"
+                            class="text-xl font-semibold"
                             :class="
                                 Number(account.cached_balance) < 0
                                     ? 'text-expense'
                                     : 'text-foreground'
                             "
                         >
-                            {{ formatCurrencyPrecise(account.cached_balance) }}
+                            <AnimatedNumber
+                                :value="account.cached_balance"
+                                format="precise-currency"
+                            />
                         </p>
                     </div>
 

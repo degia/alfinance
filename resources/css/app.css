@@ -244,7 +244,23 @@
     --motion-fast: 150ms;
     --motion-base: 200ms;
     --motion-slow: 300ms;
+    --motion-slower: 450ms;
     --ease-neu: cubic-bezier(0.2, 0, 0, 1);
+
+    /*
+      | `--ease-neu-out` melambat di ujung (elemen "mendarat"), dipakai untuk
+      | animasi masuk. `--ease-neu-spring` sedikit melewati target lalu
+      | kembali, hanya untuk elemen kecil yang muncul (badge, ikon, dialog).
+     */
+    --ease-neu-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-neu-spring: cubic-bezier(0.34, 1.28, 0.64, 1);
+
+    /*
+      | Jeda antar item pada animasi berurutan (stagger). Nilainya sengaja
+      | kecil: 12 kartu pertama selesai dalam ~0.5 detik sehingga halaman
+      | tidak terasa menunggu.
+     */
+    --motion-stagger: 40ms;
 
     /* Neumorphism */
     --neu-light: hsl(0 0% 100%);
@@ -423,14 +439,324 @@
             opacity var(--motion-fast) var(--ease-neu);
     }
 
-    /* Progress bar: hanya lebar yang dianimasikan, dengan durasi lambat. */
+    /*
+      | Progress bar. Perubahan nilai dianimasikan lewat `width`, sedangkan
+      | kemunculan pertama memakai `scaleX` — bukan `width` — supaya tidak
+      | bentrok dengan lebar persen yang di-set inline dari data.
+     */
     .neu-progress {
+        transform-origin: left center;
         transition: width var(--motion-slow) var(--ease-neu);
+        animation: alf-progress-fill var(--motion-slower) var(--ease-neu-out)
+            both;
     }
 
     /* Munculnya blok kode pemulihan (elevasi + opacity). */
     .neu-reveal {
         transition: all var(--motion-slow) var(--ease-neu);
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
+| Motion — animasi masuk, stagger, dan micro-interaction
+|--------------------------------------------------------------------------
+| Semua gerak di aplikasi berasal dari keyframes di blok ini dan memakai
+| token `--motion-*` / `--ease-neu-*` di atas. Jangan menulis durasi atau
+| easing literal di komponen.
+|
+| Blok `prefers-reduced-motion` di bagian paling bawah file mematikan
+| durasinya, dan karena setiap animasi memakai `both` sebagai fill-mode,
+| elemen langsung berhenti di state akhir (terlihat, posisi normal) alih-alih
+| hilang. Jadi animasi baru tidak perlu penanganan a11y sendiri.
+*/
+
+@keyframes alf-rise-in {
+    from {
+        opacity: 0;
+        transform: translateY(0.75rem);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes alf-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes alf-pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.94);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes alf-slide-in {
+    from {
+        opacity: 0;
+        transform: translateX(-0.5rem);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes alf-progress-fill {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+/* Sapuan kilau untuk skeleton; jarak 200% supaya satu siklus terasa penuh. */
+@keyframes alf-shimmer {
+    from {
+        background-position: 200% 0;
+    }
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@layer components {
+    /*
+      | Animasi masuk satuan. `both` menahan state awal sebelum delay habis
+      | sehingga elemen tidak berkedip saat dipakai bersama stagger.
+     */
+    .motion-rise {
+        animation: alf-rise-in var(--motion-slow) var(--ease-neu-out) both;
+    }
+
+    .motion-fade {
+        animation: alf-fade-in var(--motion-base) var(--ease-neu) both;
+    }
+
+    .motion-pop {
+        animation: alf-pop-in var(--motion-base) var(--ease-neu-spring) both;
+    }
+
+    .motion-slide {
+        animation: alf-slide-in var(--motion-base) var(--ease-neu-out) both;
+    }
+
+    /*
+      | Konten halaman saat navigasi Inertia. Sedikit lebih lambat dari
+      | elemen satuan supaya terbaca sebagai "halaman berganti", bukan
+      | "komponen muncul".
+     */
+    .motion-page {
+        animation: alf-rise-in var(--motion-slower) var(--ease-neu-out) both;
+    }
+
+    /*
+      | Daftar/grid yang anak-anaknya muncul berurutan.
+      |
+      | Indeks diambil dari `:nth-child` untuk 12 anak pertama — cukup untuk
+      | grid kartu dan toolbar. Daftar panjang (baris tabel) memakai
+      | `--motion-index` inline lewat `staggerStyle()` di
+      | `resources/js/lib/motion.ts`, yang sekaligus membatasi delay maksimum
+      | agar baris ke-100 tidak menunggu 4 detik.
+     */
+    .motion-stagger > * {
+        animation: alf-rise-in var(--motion-slow) var(--ease-neu-out) both;
+        animation-delay: calc(var(--motion-stagger) * var(--motion-index, 0));
+    }
+
+    .motion-stagger > *:nth-child(2) {
+        --motion-index: 1;
+    }
+    .motion-stagger > *:nth-child(3) {
+        --motion-index: 2;
+    }
+    .motion-stagger > *:nth-child(4) {
+        --motion-index: 3;
+    }
+    .motion-stagger > *:nth-child(5) {
+        --motion-index: 4;
+    }
+    .motion-stagger > *:nth-child(6) {
+        --motion-index: 5;
+    }
+    .motion-stagger > *:nth-child(7) {
+        --motion-index: 6;
+    }
+    .motion-stagger > *:nth-child(8) {
+        --motion-index: 7;
+    }
+    .motion-stagger > *:nth-child(9) {
+        --motion-index: 8;
+    }
+    .motion-stagger > *:nth-child(10) {
+        --motion-index: 9;
+    }
+    .motion-stagger > *:nth-child(11) {
+        --motion-index: 10;
+    }
+    .motion-stagger > *:nth-child(n + 12) {
+        --motion-index: 11;
+    }
+
+    /*
+      | Kartu yang bisa diklik: terangkat sedikit saat hover. Dipisah dari
+      | `.neu-highlightable` (yang sengaja tanpa gerak) karena kartu berdiri
+      | sendiri dan tidak menggeser elemen tetangganya.
+     */
+    .motion-lift {
+        transition:
+            box-shadow var(--motion-base) var(--ease-neu),
+            transform var(--motion-base) var(--ease-neu);
+    }
+
+    .motion-lift:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-neu-hover);
+    }
+
+    .motion-lift:active {
+        transform: translateY(0);
+        box-shadow: var(--shadow-neu-pressed-sm);
+    }
+
+    /* Skeleton: kilau bergerak, bukan sekadar pulse opacity. */
+    .motion-shimmer {
+        background-image: linear-gradient(
+            90deg,
+            transparent 0%,
+            var(--color-foreground) 50%,
+            transparent 100%
+        );
+        background-size: 200% 100%;
+        background-repeat: no-repeat;
+        animation: alf-shimmer 1.6s linear infinite;
+        opacity: 0.06;
+    }
+}
+
+/*
+| Overlay & popup (reka-ui + tw-animate-css).
+|
+| Animasinya sudah datang dari pustaka, tapi durasinya bawaan pustaka.
+| Aturan ini menariknya ke skala motion aplikasi lewat `data-slot`, jadi
+| komponen generated di `components/ui/**` tidak perlu disentuh satu per
+| satu saat di-regenerate.
+*/
+@layer components {
+    [data-slot='dialog-content'],
+    [data-slot='dialog-overlay'],
+    [data-slot='sheet-content'],
+    [data-slot='sheet-overlay'],
+    [data-slot='select-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='navigation-menu-viewport'],
+    [data-slot='tooltip-content'] {
+        animation-duration: var(--motion-base);
+        animation-timing-function: var(--ease-neu-out);
+    }
+
+    /* Menutup selalu lebih cepat daripada membuka. */
+    [data-state='closed'][data-slot='dialog-content'],
+    [data-state='closed'][data-slot='dialog-overlay'],
+    [data-state='closed'][data-slot='sheet-content'],
+    [data-state='closed'][data-slot='sheet-overlay'],
+    [data-state='closed'][data-slot='select-content'],
+    [data-state='closed'][data-slot='dropdown-menu-content'],
+    [data-state='closed'][data-slot='dropdown-menu-sub-content'],
+    [data-state='closed'][data-slot='tooltip-content'] {
+        animation-duration: var(--motion-fast);
+        animation-timing-function: var(--ease-neu);
+    }
+}
+
+/*
+| Kelas transisi Vue global (`<Transition name="...">`).
+| Didefinisikan di sini, bukan di `<style scoped>` komponen, supaya satu
+| set nama dipakai konsisten di seluruh halaman.
+*/
+@layer components {
+    .fade-enter-active,
+    .fade-leave-active {
+        transition: opacity var(--motion-base) var(--ease-neu);
+    }
+
+    .fade-enter-from,
+    .fade-leave-to {
+        opacity: 0;
+    }
+
+    .rise-enter-active {
+        transition:
+            opacity var(--motion-base) var(--ease-neu-out),
+            transform var(--motion-base) var(--ease-neu-out);
+    }
+
+    .rise-leave-active {
+        transition:
+            opacity var(--motion-fast) var(--ease-neu),
+            transform var(--motion-fast) var(--ease-neu);
+    }
+
+    .rise-enter-from,
+    .rise-leave-to {
+        opacity: 0;
+        transform: translateY(-0.25rem);
+    }
+
+    .pop-enter-active {
+        transition:
+            opacity var(--motion-base) var(--ease-neu-spring),
+            transform var(--motion-base) var(--ease-neu-spring);
+    }
+
+    .pop-leave-active {
+        transition:
+            opacity var(--motion-fast) var(--ease-neu),
+            transform var(--motion-fast) var(--ease-neu);
+    }
+
+    .pop-enter-from,
+    .pop-leave-to {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+
+    /*
+      | Untuk `<TransitionGroup>`: item yang masuk/keluar memudar, item yang
+      | tersisa bergeser halus ke posisi barunya (`-move`). `-leave-active`
+      | diposisikan absolut supaya tidak menahan ruang saat item lain sudah
+      | mulai bergerak.
+     */
+    .list-enter-active,
+    .list-leave-active,
+    .list-move {
+        transition:
+            opacity var(--motion-base) var(--ease-neu),
+            transform var(--motion-base) var(--ease-neu);
+    }
+
+    .list-enter-from,
+    .list-leave-to {
+        opacity: 0;
+        transform: translateY(-0.5rem);
+    }
+
+    .list-leave-active {
+        position: absolute;
+        width: 100%;
     }
 }
 
@@ -448,5 +774,27 @@
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
+    }
+
+    /*
+      | Durasi nol sudah cukup untuk animasi masuk (fill-mode `both` membuat
+      | elemen langsung berada di state akhir), tapi delay stagger tetap
+      | menunda kemunculan — jadi dihapus juga.
+     */
+    .motion-stagger > * {
+        animation-delay: 0ms !important;
+    }
+
+    /* Hover tetap memberi umpan balik lewat shadow, tanpa perpindahan. */
+    .motion-lift:hover,
+    .motion-lift:active,
+    [data-slot='button']:active {
+        transform: none;
+    }
+
+    /* Kilau skeleton berulang tanpa henti — diganti pulse opacity statis. */
+    .motion-shimmer {
+        animation: none !important;
+        background-image: none;
     }
 }

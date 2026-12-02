@@ -11,6 +11,7 @@ import {
     UsersRound,
     Wifi,
 } from '@lucide/vue';
+import AnimatedNumber from '@/components/AnimatedNumber.vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

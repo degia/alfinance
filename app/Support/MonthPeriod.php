@@ -104,6 +104,22 @@ final class MonthPeriod
     }
 
     /**
+     * Label "September 2026" untuk pemilih periode.
+     *
+     * `label()` sengaja tetap pendek karena dipakai di tempat sempit (judul
+     * kartu, badge); dropdown butuh nama bulan utuh agar tidak ambigu antara
+     * "Sep" dan "Spt" saat mata sedang memindai daftar panjang.
+     */
+    public static function longLabel(string $month): string
+    {
+        if (! self::isValid($month)) {
+            return $month;
+        }
+
+        return self::from($month)->translatedFormat('F Y');
+    }
+
+    /**
      * Nama bulan pendek ("Sep") untuk header matriks.
      */
     public static function shortLabel(string $month): string

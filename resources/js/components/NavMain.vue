@@ -23,7 +23,12 @@ const { isCurrentUrl } = useCurrentUrl();
     <SidebarGroup class="px-2 py-0">
         <SidebarGroupLabel v-if="label">{{ label }}</SidebarGroupLabel>
         <SidebarActiveBar>
-            <SidebarMenu>
+            <!--
+              Menu muncul berurutan dari atas saat sidebar pertama dirender,
+              mengikuti arah baca sehingga terbaca sebagai daftar yang
+              tersusun, bukan blok yang tiba-tiba ada.
+            -->
+            <SidebarMenu class="motion-stagger">
                 <SidebarMenuItem v-for="item in items" :key="item.title">
                     <SidebarMenuButton
                         as-child
