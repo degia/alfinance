@@ -9,7 +9,7 @@ services:
     env_file:
       - .env
     ports:
-      - "8087:80"
+      - "${APP_PORT:-8087}:80"
     volumes:
       - storage_app:/var/www/storage/app
       - storage_logs:/var/www/storage/logs
