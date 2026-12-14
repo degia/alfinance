@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { Trash2 } from '@lucide/vue';
+import AnimatedNumber from '@/components/AnimatedNumber.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import {

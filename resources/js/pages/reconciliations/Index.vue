@@ -451,11 +451,12 @@ function startSession(): void {
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody class="motion-stagger">
                                 <tr
-                                    v-for="session in history"
+                                    v-for="(session, index) in history"
                                     :key="session.id"
                                     class="border-b last:border-0"
+                                    :style="staggerStyle(index)"
                                 >
                                     <td
                                         class="px-4 py-3 whitespace-nowrap tabular-nums"

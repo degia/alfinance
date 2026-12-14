@@ -145,49 +145,52 @@ const exportUrl = computed(
             </CardContent>
         </Card>
 
-        <div
-            v-if="emails.length === 0"
-            class="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground"
-        >
-            Tidak ada alamat email pada segmen ini.
-        </div>
+        <Transition name="rise" mode="out-in">
+            <div
+                v-if="emails.length === 0"
+                class="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground"
+            >
+                Tidak ada alamat email pada segmen ini.
+            </div>
 
-        <Card v-else class="rounded-2xl border-0 shadow-neu-flat">
-            <CardContent class="flex flex-col gap-1">
-                <div
-                    v-for="row in emails"
-                    :key="row.id"
-                    class="flex flex-wrap items-center gap-3 rounded-xl px-3 py-2 hover:shadow-neu-flat-sm"
-                >
-                    <Mail class="size-4 shrink-0 text-muted-foreground" />
+            <Card v-else class="rounded-2xl border-0 shadow-neu-flat">
+                <CardContent class="motion-stagger flex flex-col gap-1">
+                    <div
+                        v-for="(row, index) in emails"
+                        :key="row.id"
+                        :style="staggerStyle(index)"
+                        class="neu-highlightable flex flex-wrap items-center gap-3 rounded-xl px-3 py-2"
+                    >
+                        <Mail class="size-4 shrink-0 text-muted-foreground" />
 
-                    <span class="min-w-0 flex-1">
-                        <span class="block truncate text-sm font-medium">
-                            {{ row.email }}
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate text-sm font-medium">
+                                {{ row.email }}
+                            </span>
+                            <span
+                                class="block truncate text-xs text-muted-foreground"
+                            >
+                                {{ row.name }}
+                            </span>
                         </span>
-                        <span
-                            class="block truncate text-xs text-muted-foreground"
+
+                        <Badge
+                            v-if="!row.is_verified"
+                            variant="outline"
+                            class="shrink-0 text-2xs"
                         >
-                            {{ row.name }}
-                        </span>
-                    </span>
-
-                    <Badge
-                        v-if="!row.is_verified"
-                        variant="outline"
-                        class="shrink-0 text-2xs"
-                    >
-                        Belum verifikasi
-                    </Badge>
-                    <Badge
-                        v-if="row.is_suspended"
-                        variant="destructive"
-                        class="shrink-0 text-2xs"
-                    >
-                        Ditangguhkan
-                    </Badge>
-                </div>
-            </CardContent>
-        </Card>
+                            Belum verifikasi
+                        </Badge>
+                        <Badge
+                            v-if="row.is_suspended"
+                            variant="destructive"
+                            class="shrink-0 text-2xs"
+                        >
+                            Ditangguhkan
+                        </Badge>
+                    </div>
+                </CardContent>
+            </Card>
+        </Transition>
     </div>
 </template>
