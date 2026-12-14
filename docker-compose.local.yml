@@ -1,0 +1,40 @@
+# Override untuk menjalankan Alfinance secara lokal lengkap dengan MySQL.
+# Pakai:  docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+# Port aplikasi diatur lewat APP_PORT di .env (default 8087).
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: alfinance_mysql
+    restart: always
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-alfinance}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-secret}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${DB_PASSWORD:-secret}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      - alfinance_net
+
+  app:
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  queue:
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  scheduler:
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
