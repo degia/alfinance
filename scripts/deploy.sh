@@ -13,7 +13,8 @@
 #   - git pull --ff-only (hanya jika working tree bersih)
 #   - docker compose build app   (composer install + npm build terjadi di
 #     dalam image)
-#   - docker compose up -d app queue scheduler   (container baru otomatis
+#   - docker compose up -d   (semua service, termasuk cloudflared
+#     bila memakai docker-compose.prod.yml via COMPOSE_FILE; container baru otomatis
 #     memuat kode baru; `config:cache`/`view:cache` dijalankan sendiri oleh
 #     `docker/entrypoint.sh` saat container start)
 #   - artisan migrate --force   (hanya jika ada migration baru)
@@ -128,8 +129,8 @@ fi
 run_build() {
     log "docker compose build app ..."
     docker compose build app || return 1
-    log "docker compose up -d app queue scheduler ..."
-    docker compose up -d app queue scheduler || return 1
+    log "docker compose up -d ..."
+    docker compose up -d || return 1
     log "build & restart selesai"
 }
 

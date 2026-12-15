@@ -1,0 +1,32 @@
+# Override production: Alfinance di belakang Cloudflare Tunnel.
+#
+# Pakai (di server production, set di .env agar skrip deploy ikut memakainya):
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+# lalu:
+#   docker compose up -d --build
+#
+# Konfigurasi database dan SMTP TIDAK diatur di sini: tetap memakai nilai
+# DB_* dan MAIL_* yang sudah ada di .env server.
+#
+# Lihat references/DEPLOYMENT-CLOUDFLARE-TUNNEL.md untuk langkah lengkap.
+services:
+  app:
+    # Port TIDAK di-publish: satu-satunya jalan masuk adalah cloudflared lewat
+    # jaringan Docker internal. Ini syarat keamanan trustProxies('*') di
+    # bootstrap/app.php. Butuh Docker Compose v2.24+ (`!reset`).
+    ports: !reset []
+
+  cloudflared:
+    # Pin versi; naikkan secara berkala setelah dicek changelog-nya.
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.12.0}
+    container_name: alfinance_cloudflared
+    restart: always
+    command: tunnel --no-autoupdate run
+    environment:
+      # Token dari Zero Trust → Networks → Tunnels. Public hostname di
+      # dashboard diarahkan ke service HTTP `app:80`.
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN wajib diisi di .env}
+    depends_on:
+      - app
+    networks:
+      - alfinance_net

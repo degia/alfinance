@@ -25,6 +25,12 @@ flock -n 9 || fail "Deploy lain sedang berjalan."
 
 [ -f .env ] || fail ".env tidak ditemukan di $APP_DIR"
 
+# Production memakai docker-compose.prod.yml (Cloudflare Tunnel, port app
+# tertutup). `docker compose` membaca COMPOSE_FILE dari .env.
+if ! grep -qE '^COMPOSE_FILE=.*docker-compose\.prod\.yml' .env; then
+    printf '\033[1;33m[PERINGATAN]\033[0m COMPOSE_FILE di .env tidak memuat docker-compose.prod.yml → cloudflared tidak jalan dan port app terbuka. Lihat .env.production.example.\n' >&2
+fi
+
 IN_MAINTENANCE=0
 cleanup() {
     if [ "$IN_MAINTENANCE" = 1 ]; then
@@ -64,7 +70,9 @@ docker exec alfinance_app php artisan down --retry=15 || true
 IN_MAINTENANCE=1
 
 log "Restart container dengan image baru..."
-docker compose up -d app queue scheduler
+# Tanpa daftar service: app/queue/scheduler dibuat ulang dengan image baru,
+# service lain (redis, cloudflared) dinyalakan bila belum jalan.
+docker compose up -d
 
 # File flag maintenance ikut hilang saat container lama diganti (bukan di
 # volume persisten), jadi dikunci lagi di container baru sebelum migrasi.

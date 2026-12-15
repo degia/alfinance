@@ -30,6 +30,25 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Di production aplikasi berada di belakang Cloudflare Tunnel
+        // (cloudflared → nginx → php-fpm). Tanpa ini Laravel mengira request
+        // datang lewat `http` (URL/redirect salah, cookie Secure bermasalah).
+        // Mempercayai semua proxy HANYA aman karena port app tidak di-publish
+        // ke publik (lihat docker-compose.prod.yml), sehingga header
+        // X-Forwarded-* hanya bisa berasal dari cloudflared.
+        //
+        // X-Forwarded-For sengaja TIDAK dipercaya: Cloudflare menambahkan IP
+        // ke nilai yang dikirim klien, jadi entri paling kiri bisa dipalsukan
+        // untuk melewati throttle login. IP klien diambil nginx dari header
+        // CF-Connecting-IP (selalu ditimpa Cloudflare) lewat modul realip dan
+        // sampai ke Laravel sebagai REMOTE_ADDR (lihat nginx/conf.d/app.conf).
+        $middleware->trustProxies(
+            at: '*',
+            headers: Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO,
+        );
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(append: [
