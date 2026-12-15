@@ -98,10 +98,57 @@ Cara pakai di server: tambahkan/ubah nilai dari `.env.production.example` ke `.e
 
 ## 8. Backup & pemulihan
 
-- **Database**: `mysqldump --single-transaction` harian via cron di host → kompres → kirim ke Cloudflare R2/S3 (retensi 7 harian + 4 mingguan + 6 bulanan).
-- **Volume `storage_app`** (upload + `storage/app/backups`): `tar` harian ke R2 juga.
+- **Database**: ada di TiDB Cloud. Pastikan backup otomatis aktif di console TiDB Cloud. Server ini tidak membackup database.
+- **File upload** (volume `alfinance_storage_app`: lampiran transaksi, file publik, `storage/app/backups`): pakai `scripts/backup-uploads.ps1`, lihat §8.1.
 - **`.env` + `APP_KEY`**: simpan di password manager. Tanpa `APP_KEY` yang sama, data terenkripsi dan sesi tidak bisa dibaca.
-- **Uji restore** minimal sebulan sekali ke environment terpisah.
+- **Uji restore** minimal sebulan sekali (lihat §8.2).
+
+### 8.1 Backup file upload
+
+Jalankan manual dari folder repo:
+
+```powershell
+.\scripts\backup-uploads.ps1
+```
+
+Hasilnya `D:\Backups\alfinance\uploads\storage-app-YYYYMMDD-HHmmss.tar.gz`. Setiap arsip langsung diuji setelah dibuat, arsip yang lebih tua dari 30 hari dihapus, dan semua langkah dicatat di `backup.log` di folder yang sama. Parameter yang bisa diubah:
+
+| Parameter | Default | Fungsi |
+|---|---|---|
+| `-Destination` | `D:\Backups\alfinance\uploads` | Folder arsip |
+| `-KeepDays` | `30` | Retensi dalam hari (`0` = arsip tidak pernah dihapus) |
+| `-CopyTo` | kosong | Salinan kedua, misalnya `\\nas01\backup\alfinance`. **Disarankan.** Kalau disk atau server rusak, backup yang hanya ada di server ini ikut hilang. |
+
+**Jadwal harian (Task Scheduler).** Jalankan sekali di PowerShell *as Administrator*, dari folder repo. Contoh ini menjadwalkan backup setiap pukul 02.00:
+
+```powershell
+$repo = (Get-Location).Path
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$repo\scripts\backup-uploads.ps1`"" -WorkingDirectory $repo
+$trigger = New-ScheduledTaskTrigger -Daily -At 2am
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+Register-ScheduledTask -TaskName 'alfinance-backup-uploads' -Action $action -Trigger $trigger -Settings $settings -User $env:USERNAME -RunLevel Highest
+```
+
+Task ini berjalan sebagai user yang login, karena Docker Desktop juga hanya aktif selama user itu login (lihat risiko di §10). `-StartWhenAvailable` membuat backup yang terlewat (misalnya saat server mati) langsung dijalankan begitu server hidup lagi. Untuk mengecek task-nya:
+
+```powershell
+Get-ScheduledTaskInfo alfinance-backup-uploads | Select-Object LastRunTime, LastTaskResult, NextRunTime
+```
+
+`LastTaskResult` bernilai `0` berarti sukses, dan `1` berarti gagal. Kalau gagal, lihat detailnya di `backup.log`.
+
+### 8.2 Restore file upload
+
+```powershell
+.\scripts\restore-uploads.ps1 -Archive D:\Backups\alfinance\uploads\storage-app-YYYYMMDD-HHmmss.tar.gz
+```
+
+Restore **mengganti seluruh isi** volume dengan isi arsip, dan akan meminta konfirmasi lebih dulu. Selama restore berjalan:
+
+- Container app, queue dan scheduler dihentikan, jadi situs down sebentar.
+- Isi volume saat ini disimpan dulu sebagai `pre-restore-*.tar.gz` di folder yang sama dengan arsip, untuk berjaga-jaga.
+
+Tambahkan `-WhatIf` untuk melihat apa yang akan dilakukan tanpa mengubah apa pun.
 
 ## 9. Monitoring & operasional
 
@@ -121,3 +168,4 @@ Cara pakai di server: tambahkan/ubah nilai dari `.env.production.example` ke `.e
 | Timeout 100 detik Cloudflare untuk request panjang (export/import besar) | Pindahkan proses berat ke queue (Horizon) dan beri notifikasi setelah selesai |
 | Limit upload 100 MB (Free) | `client_max_body_size 20M` + validasi di aplikasi |
 | Kehilangan data | Backup offsite harian + uji restore (§8) |
+| Server reboot tanpa ada user yang login: Docker Desktop tidak jalan, sehingga situs dan backup terjadwal ikut mati | Auto-logon dan "Start Docker Desktop when you sign in", atau pindah ke Docker Engine sebagai service. Uji dengan reboot. |
