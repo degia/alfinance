@@ -20,6 +20,8 @@ import {
     X,
 } from '@lucide/vue';
 import AccountIcon from '@/components/AccountIcon.vue';
+import AnimatedNumber from '@/components/AnimatedNumber.vue';
+import CollapseTransition from '@/components/CollapseTransition.vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
