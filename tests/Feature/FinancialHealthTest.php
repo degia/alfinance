@@ -73,6 +73,40 @@ class FinancialHealthTest extends TestCase
         $this->assertSame('8.33', $score->dti);
     }
 
+    public function test_extreme_ratios_are_capped_to_the_decimal_column_range(): void
+    {
+        $user = User::factory()->withWorkspace()->create();
+        $workspace = $user->workspaces()->sole();
+        $month = CarbonImmutable::now()->startOfMonth();
+
+        Account::factory()->forWorkspace($workspace)->cash('Dompet Tunai', '100000.00')->create();
+
+        // Pemasukan 1 juta, pengeluaran 25 juta: savings rate -2400%.
+        DashboardSnapshot::factory()
+            ->forWorkspace($workspace)
+            ->forMonth($month->format('Y-m'))
+            ->totals('1000000.00', '25000000.00')
+            ->create();
+
+        // Cicilan 11 juta terhadap pemasukan 1 juta: DTI 1100%.
+        Debt::factory()
+            ->forWorkspace($workspace)
+            ->payable()
+            ->principal('11000000.00')
+            ->terms(1)
+            ->create();
+
+        $score = app(FinancialHealthService::class)->recompute($workspace->id, $month);
+
+        // Kolom DECIMAL(5,2) hanya muat ±999.99; nilai di luar itu ditolak
+        // MySQL/TiDB dan skor bulan itu tidak pernah tersimpan.
+        $this->assertSame('-999.99', $score->savings_rate);
+        $this->assertSame('999.99', $score->dti);
+
+        // Rekomendasi tetap memakai angka asli, bukan angka yang dibatasi.
+        $this->assertStringContainsString('-2400.0%', $score->recommendations[0]['message']);
+    }
+
     public function test_credit_card_debt_is_not_counted_as_emergency_fund(): void
     {
         $user = User::factory()->withWorkspace()->create();

@@ -25,14 +25,46 @@ defineProps<{
     canResetPassword: boolean;
 }>();
 
+// "Remember me" di sisi server membuat sesi bertahan lama (cookie remember_web).
+// Sebagai pelengkap, email terakhir disimpan di localStorage browser ini supaya
+// form login sudah terisi saat kembali. Password TIDAK pernah disimpan di sini,
+// itu tugas password manager browser.
+const REMEMBERED_EMAIL_KEY = 'alfinance.remembered_email';
+
+const readRememberedEmail = (): string => {
+    try {
+        return typeof window === 'undefined'
+            ? ''
+            : (window.localStorage.getItem(REMEMBERED_EMAIL_KEY) ?? '');
+    } catch {
+        return '';
+    }
+};
+
+const writeRememberedEmail = (email: string | null) => {
+    try {
+        if (email) {
+            window.localStorage.setItem(REMEMBERED_EMAIL_KEY, email);
+        } else {
+            window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+        }
+    } catch {
+        // localStorage bisa diblokir (mode privat); abaikan saja.
+    }
+};
+
+const rememberedEmail = readRememberedEmail();
+
 const form = useForm({
-    email: '',
+    email: rememberedEmail,
     password: '',
-    remember: false,
+    remember: rememberedEmail !== '',
 });
 
 const submit = () => {
     form.post(store().url, {
+        onSuccess: () =>
+            writeRememberedEmail(form.remember ? form.email.trim() : null),
         onFinish: () => form.reset('password'),
     });
 };

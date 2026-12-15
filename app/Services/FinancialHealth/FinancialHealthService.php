@@ -187,11 +187,28 @@ class FinancialHealthService
      */
 
     /**
+     * Batas nilai kolom `DECIMAL(5,2)`.
+     */
+    private const DECIMAL_COLUMN_LIMIT = 999.99;
+
+    /**
      * Bentuk nilai yang bisa langsung disimpan ke kolom `DECIMAL(5,2)`.
+     *
+     * Nilai ekstrem (misalnya savings rate -2230% saat pengeluaran jauh di
+     * atas pemasukan) dibatasi ke ±999.99. Tanpa batas ini UPDATE ditolak
+     * database ("Numeric value out of range") dan skor bulan itu tidak pernah
+     * ter-update. Skor dan rekomendasi tetap dihitung dari angka aslinya, jadi
+     * hanya angka yang ditampilkan yang terpotong.
      */
     private function decimal(?float $value): ?string
     {
-        return $value === null ? null : number_format($value, 2, '.', '');
+        if ($value === null) {
+            return null;
+        }
+
+        $value = max(-self::DECIMAL_COLUMN_LIMIT, min(self::DECIMAL_COLUMN_LIMIT, $value));
+
+        return number_format($value, 2, '.', '');
     }
 
     /**
