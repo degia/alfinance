@@ -3,6 +3,7 @@ import { Head, useForm } from '@inertiajs/vue3';
 import TransactionForm from '@/components/TransactionForm.vue';
 import { update } from '@/routes/transactions';
 import type {
+    CategoryIconOption,
     TransactionFormData,
     TransactionListItem,
     TransactionOptions,
@@ -18,6 +19,7 @@ defineOptions({
 const props = defineProps<{
     transaction: TransactionListItem;
     options: TransactionOptions;
+    categoryIcons: CategoryIconOption[];
 }>();
 
 function submit(form: ReturnType<typeof useForm<TransactionFormData>>): void {
@@ -39,6 +41,7 @@ function submit(form: ReturnType<typeof useForm<TransactionFormData>>): void {
 
         <TransactionForm
             :options="props.options"
+            :category-icons="props.categoryIcons"
             :transaction="props.transaction"
             submit-label="Simpan perubahan"
             heading-title="Ubah transaksi"

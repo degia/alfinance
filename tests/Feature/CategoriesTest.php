@@ -71,6 +71,47 @@ class CategoriesTest extends TestCase
         $this->assertSame('#059669', $category->color);
     }
 
+    public function test_the_transaction_form_creates_categories_as_json(): void
+    {
+        $this->signedIn();
+
+        $rootId = $this->postJson(route('categories.store'), [
+            'name' => 'Kesehatan',
+            'parent_id' => '',
+            'icon' => CategoryIcon::Healthcare->value,
+            'color' => '#059669',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('category.name', 'Kesehatan')
+            ->assertJsonPath('category.parent_id', null)
+            // Toast sisi server akan muncul terlambat di halaman berikutnya.
+            ->assertSessionMissing('inertia.flash_data')
+            ->json('category.id');
+
+        $this->postJson(route('categories.store'), [
+            'name' => 'Obat',
+            'parent_id' => (string) $rootId,
+            'icon' => CategoryIcon::Healthcare->value,
+            'color' => '#059669',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('category.parent_id', $rootId);
+
+        $this->postJson(route('categories.store'), [
+            'name' => 'Obat',
+            'parent_id' => (string) $rootId,
+            'icon' => CategoryIcon::Healthcare->value,
+            'color' => '#059669',
+        ])->assertJsonValidationErrorFor('name');
+
+        $this->assertSame(2, Category::allWorkspaces()->count());
+
+        $this->get(route('transactions.create'))
+            ->assertInertia(fn ($page) => $page
+                ->has('options.categories', 2)
+                ->has('categoryIcons', count(CategoryIcon::cases())));
+    }
+
     public function test_members_can_create_a_sub_category(): void
     {
         $user = $this->signedIn();

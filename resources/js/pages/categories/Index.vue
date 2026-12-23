@@ -18,6 +18,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { categoryPalette } from '@/lib/categories';
 import { destroy as destroyCategory, store, update } from '@/routes/categories';
 import type {
     Category,
@@ -39,18 +40,6 @@ const props = defineProps<{
     parents: CategoryParentOption[];
     icons: CategoryIconOption[];
 }>();
-
-/** Warna pilihan untuk form kategori. */
-const palette = [
-    '#2563eb',
-    '#7c3aed',
-    '#059669',
-    '#d97706',
-    '#dc2626',
-    '#0891b2',
-    '#db2777',
-    '#65a30d',
-];
 
 const emptyForm = (): CategoryFormData => ({
     name: '',
@@ -213,7 +202,7 @@ function remove(id: number): void {
                             <Label for="category-color">Warna</Label>
                             <div class="flex flex-wrap items-center gap-2">
                                 <button
-                                    v-for="color in palette"
+                                    v-for="color in categoryPalette"
                                     :key="color"
                                     type="button"
                                     class="neu-interactive size-9 rounded-full border-2"

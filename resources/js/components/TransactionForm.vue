@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { Check, Paperclip, X } from '@lucide/vue';
+import { Check, Paperclip, Plus, X } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import QuickCategoryDialog from '@/components/QuickCategoryDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,12 +14,16 @@ import {
     Select,
     SelectContent,
     SelectItem,
+    SelectSeparator,
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { useWorkspace } from '@/composables/useWorkspace';
 import { formatCurrency, formatDate } from '@/lib/format';
 import type {
+    CategoryIconOption,
+    TransactionCategoryOption,
     TransactionFormData,
     TransactionListItem,
     TransactionOptions,
@@ -27,6 +32,7 @@ import type {
 
 const props = defineProps<{
     options: TransactionOptions;
+    categoryIcons: CategoryIconOption[];
     transaction?: TransactionListItem | null;
     submitLabel: string;
     headingTitle: string;
@@ -127,6 +133,21 @@ watch(
 );
 
 /**
+ * Kategori yang dibuat dari form ini. Disimpan lokal karena props `options`
+ * baru memuatnya setelah halaman dikunjungi ulang.
+ */
+const createdCategories = ref<TransactionCategoryOption[]>([]);
+
+const categories = computed(() => {
+    const known = new Set(props.options.categories.map(({ id }) => id));
+
+    return [
+        ...props.options.categories,
+        ...createdCategories.value.filter(({ id }) => !known.has(id)),
+    ];
+});
+
+/**
  * Kategori untuk baris potongan admin ditampilkan datar: kategori utama dulu
  * lalu sub-kategorinya, dengan sub-kategori diberi indent supaya tetap jelas
  * induknya. Select ini sengaja terpisah dari select kategori transaksi, karena
@@ -134,13 +155,12 @@ watch(
  * yang dicatat dari akun sumber ke akun tujuan.
  */
 const adminFeeCategories = computed(() =>
-    props.options.categories.map((category) => ({
-        id: category.id,
-        name:
-            category.parent_id === null
-                ? category.name
-                : `\u2014 ${category.name}`,
-    })),
+    rootCategories.value.flatMap((root) => [
+        { id: root.id, name: root.name },
+        ...categories.value
+            .filter((category) => category.parent_id === root.id)
+            .map(({ id, name }) => ({ id, name: `\u2014 ${name}` })),
+    ]),
 );
 
 /**
@@ -149,7 +169,7 @@ const adminFeeCategories = computed(() =>
  * benar-benar dipilih: sub-kategori kalau ada, kalau tidak kategori utamanya.
  */
 const rootCategories = computed(() =>
-    props.options.categories.filter((category) => category.parent_id === null),
+    categories.value.filter((category) => category.parent_id === null),
 );
 
 const selectedRootId = ref<number | ''>('');
@@ -160,7 +180,7 @@ const childCategories = computed(() => {
         return [];
     }
 
-    return props.options.categories.filter(
+    return categories.value.filter(
         (category) => category.parent_id === selectedRootId.value,
     );
 });
@@ -170,7 +190,7 @@ watch(selectedRootId, (rootId) => {
     // dibuang; kalau tidak, form bisa mengirim pasangan induk/sub yang tidak
     // saling related. Sub-kategori yang masih cocok tetap dibiarkan supaya
     // `hydrate()` boleh mengisi kedua select sekaligus tanpa saling menimpa.
-    const childStillBelongs = props.options.categories.some(
+    const childStillBelongs = categories.value.some(
         (category) =>
             category.id === selectedChildId.value &&
             category.parent_id === rootId,
@@ -184,6 +204,50 @@ watch(selectedRootId, (rootId) => {
 watch([selectedRootId, selectedChildId], ([rootId, childId]) => {
     form.category_id = childId === '' ? rootId : childId;
 });
+
+const { workspace } = useWorkspace();
+const canCreateCategory = computed(() => workspace.value?.role !== 'viewer');
+
+/** Nilai item "baru" di select kategori; membuka dialog, bukan memilih. */
+const NEW_CATEGORY = 'new';
+
+const categoryDialogOpen = ref(false);
+const categoryDialogParent = ref<TransactionCategoryOption | null>(null);
+
+function openCategoryDialog(parentId: number | ''): void {
+    categoryDialogParent.value =
+        categories.value.find(({ id }) => id === parentId) ?? null;
+    categoryDialogOpen.value = true;
+}
+
+function pickRoot(value: unknown): void {
+    if (value === NEW_CATEGORY) {
+        openCategoryDialog('');
+    } else {
+        selectedRootId.value = value as number;
+    }
+}
+
+function pickChild(value: unknown): void {
+    if (value === NEW_CATEGORY) {
+        openCategoryDialog(selectedRootId.value);
+    } else {
+        selectedChildId.value = value as number;
+    }
+}
+
+function categoryCreated(category: TransactionCategoryOption): void {
+    createdCategories.value.push(category);
+
+    if (category.parent_id === null) {
+        selectedRootId.value = category.id;
+    } else {
+        selectedRootId.value = category.parent_id;
+        selectedChildId.value = category.id;
+    }
+
+    form.clearErrors('category_id');
+}
 
 function hydrate(transaction: TransactionListItem): void {
     const category = transaction.category;
@@ -384,7 +448,10 @@ function submit(): void {
                             <Label for="transaction-category">
                                 Kategori utama
                             </Label>
-                            <Select v-model="selectedRootId">
+                            <Select
+                                :model-value="selectedRootId"
+                                @update:model-value="pickRoot"
+                            >
                                 <SelectTrigger
                                     id="transaction-category"
                                     class="w-full shadow-neu-inset"
@@ -402,19 +469,34 @@ function submit(): void {
                                     >
                                         {{ category.name }}
                                     </SelectItem>
+                                    <template v-if="canCreateCategory">
+                                        <SelectSeparator
+                                            v-if="rootCategories.length > 0"
+                                        />
+                                        <SelectItem :value="NEW_CATEGORY">
+                                            <Plus class="size-4" />
+                                            Kategori baru
+                                        </SelectItem>
+                                    </template>
                                 </SelectContent>
                             </Select>
                             <InputError :message="form.errors.category_id" />
                         </div>
 
                         <div
-                            v-if="childCategories.length > 0"
+                            v-if="
+                                childCategories.length > 0 ||
+                                (canCreateCategory && selectedRootId !== '')
+                            "
                             class="grid gap-2"
                         >
                             <Label for="transaction-subcategory">
                                 Sub kategori
                             </Label>
-                            <Select v-model="selectedChildId">
+                            <Select
+                                :model-value="selectedChildId"
+                                @update:model-value="pickChild"
+                            >
                                 <SelectTrigger
                                     id="transaction-subcategory"
                                     class="w-full shadow-neu-inset"
@@ -431,6 +513,15 @@ function submit(): void {
                                     >
                                         {{ category.name }}
                                     </SelectItem>
+                                    <template v-if="canCreateCategory">
+                                        <SelectSeparator
+                                            v-if="childCategories.length > 0"
+                                        />
+                                        <SelectItem :value="NEW_CATEGORY">
+                                            <Plus class="size-4" />
+                                            Sub kategori baru
+                                        </SelectItem>
+                                    </template>
                                 </SelectContent>
                             </Select>
                             <p class="text-xs text-muted-foreground">
@@ -720,4 +811,11 @@ function submit(): void {
             </form>
         </CardContent>
     </Card>
+
+    <QuickCategoryDialog
+        v-model:open="categoryDialogOpen"
+        :parent="categoryDialogParent"
+        :icons="categoryIcons"
+        @created="categoryCreated"
+    />
 </template>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CategoryIcon;
 use App\Enums\TransactionType;
 use App\Http\Controllers\Concerns\AuthorizesWorkspaceData;
 use App\Http\Requests\TransactionFilterRequest;
@@ -117,6 +118,7 @@ class TransactionController extends Controller
 
         return Inertia::render('transactions/Create', [
             'options' => $this->formOptions(),
+            'categoryIcons' => CategoryIcon::options(),
         ]);
     }
 
@@ -166,6 +168,7 @@ class TransactionController extends Controller
             // Utang yang sudah tertaut ikut dikirim sebagai opsi walau sudah
             // lunas, supaya form edit menampilkannya dan bisa dilepas.
             'options' => $this->formOptions($transaction->debtPayment?->debt),
+            'categoryIcons' => CategoryIcon::options(),
         ]);
     }
 

@@ -2,7 +2,11 @@
 import { Head, useForm } from '@inertiajs/vue3';
 import TransactionForm from '@/components/TransactionForm.vue';
 import { store } from '@/routes/transactions';
-import type { TransactionFormData, TransactionOptions } from '@/types';
+import type {
+    CategoryIconOption,
+    TransactionFormData,
+    TransactionOptions,
+} from '@/types';
 
 defineOptions({
     layout: {
@@ -13,6 +17,7 @@ defineOptions({
 
 const props = defineProps<{
     options: TransactionOptions;
+    categoryIcons: CategoryIconOption[];
 }>();
 
 function submit(form: ReturnType<typeof useForm<TransactionFormData>>): void {
@@ -28,6 +33,7 @@ function submit(form: ReturnType<typeof useForm<TransactionFormData>>): void {
     <div class="flex flex-col gap-6">
         <TransactionForm
             :options="props.options"
+            :category-icons="props.categoryIcons"
             submit-label="Simpan transaksi"
             heading-title="Catat transaksi"
             heading-description="Nominal selalu positif. Pengeluaran mengurangi saldo, pemasukan menambahnya, transfer memindahkannya antar akun."

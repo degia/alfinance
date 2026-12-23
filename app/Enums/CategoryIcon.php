@@ -41,6 +41,22 @@ enum CategoryIcon: string
     }
 
     /**
+     * Pilihan ikon untuk form kategori.
+     *
+     * @return array<int, array{value: string, label: string}>
+     */
+    public static function options(): array
+    {
+        return array_map(
+            fn (self $icon): array => [
+                'value' => $icon->value,
+                'label' => $icon->name,
+            ],
+            self::cases(),
+        );
+    }
+
+    /**
      * Ikon default per nama kategori yang sering dipakai, supaya form
      * terisi pilihan yang masuk akal saat user membuat kategori baru.
      */

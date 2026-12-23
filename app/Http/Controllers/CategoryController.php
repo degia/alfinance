@@ -6,6 +6,7 @@ use App\Enums\CategoryIcon;
 use App\Http\Controllers\Concerns\AuthorizesWorkspaceData;
 use App\Http\Requests\CategoryRequest;
 use App\Models\Category;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -31,21 +32,23 @@ class CategoryController extends Controller
                 ])
                 ->values()
                 ->all(),
-            'icons' => array_map(
-                fn (CategoryIcon $icon): array => [
-                    'value' => $icon->value,
-                    'label' => $icon->name,
-                ],
-                CategoryIcon::cases(),
-            ),
+            'icons' => CategoryIcon::options(),
         ]);
     }
 
-    public function store(CategoryRequest $request): RedirectResponse
+    /**
+     * Dipakai halaman Kategori (redirect) dan dialog "Kategori baru" di form
+     * transaksi, yang meminta JSON supaya isian formnya tidak hilang.
+     */
+    public function store(CategoryRequest $request): RedirectResponse|JsonResponse
     {
         $this->authorizeEditData();
 
         $category = Category::create($request->categoryAttributes());
+
+        if ($request->wantsJson()) {
+            return response()->json(['category' => $this->present($category)], 201);
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',
