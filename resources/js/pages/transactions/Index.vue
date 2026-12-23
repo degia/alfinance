@@ -199,6 +199,7 @@ function applyFilters(page = 1): void {
                 search: value.search || undefined,
             },
         }),
+        {},
         { preserveScroll: true, replace: true },
     );
 }
@@ -225,7 +226,7 @@ function resetFilters(): void {
         search: '',
     };
 
-    router.get(index.url(), { preserveScroll: true, replace: true });
+    router.get(index.url(), {}, { preserveScroll: true, replace: true });
 }
 
 function remove(transaction: TransactionListItem): void {
@@ -235,7 +236,11 @@ function remove(transaction: TransactionListItem): void {
 }
 
 function confirmPending(transaction: TransactionListItem): void {
-    router.post(confirmRoute(transaction.id).url, { preserveScroll: true });
+    router.post(
+        confirmRoute(transaction.id).url,
+        {},
+        { preserveScroll: true },
+    );
 }
 
 function discardPending(transaction: TransactionListItem): void {
@@ -244,13 +249,17 @@ function discardPending(transaction: TransactionListItem): void {
             'Buang instance ini? Saldo tidak berubah karena belum pernah tersentuh.',
         )
     ) {
-        router.post(discardRoute(transaction.id).url, { preserveScroll: true });
+        router.post(
+            discardRoute(transaction.id).url,
+            {},
+            { preserveScroll: true },
+        );
     }
 }
 
 function goToPage(url: string | null): void {
     if (url) {
-        router.get(url, { preserveScroll: true });
+        router.get(url, {}, { preserveScroll: true });
     }
 }
 

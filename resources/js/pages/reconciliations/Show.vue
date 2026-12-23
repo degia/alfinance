@@ -123,9 +123,11 @@ function reopenSession(): void {
             'Buka kembali sesi ini? Transaksi penyesuaiannya akan dihapus dan saldo akun kembali seperti sebelum sesi ditutup.',
         )
     ) {
-        router.post(reopen(props.reconciliation.id).url, {
-            preserveScroll: true,
-        });
+        router.post(
+            reopen(props.reconciliation.id).url,
+            {},
+            { preserveScroll: true },
+        );
     }
 }
 

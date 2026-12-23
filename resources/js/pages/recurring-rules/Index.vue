@@ -137,23 +137,24 @@ function submit(): void {
 }
 
 function toggleRule(rule: RecurringRuleListItem): void {
-    router.post(toggle(rule.id).url, { preserveScroll: true });
+    router.post(toggle(rule.id).url, {}, { preserveScroll: true });
 }
 
 function setFilter(inactive: boolean): void {
-    router.get(index.url({ query: { inactive: inactive ? '1' : undefined } }), {
-        preserveScroll: true,
-        replace: true,
-    });
+    router.get(
+        index.url({ query: { inactive: inactive ? '1' : undefined } }),
+        {},
+        { preserveScroll: true, replace: true },
+    );
 }
 
 function confirmPending(transaction: PendingTransaction): void {
-    router.post(confirmRoute(transaction.id).url, { preserveScroll: true });
+    router.post(confirmRoute(transaction.id).url, {}, { preserveScroll: true });
 }
 
 function discardPending(transaction: PendingTransaction): void {
     if (window.confirm('Buang instance ini?')) {
-        router.post(discardRoute(transaction.id).url, { preserveScroll: true });
+        router.post(discardRoute(transaction.id).url, {}, { preserveScroll: true });
     }
 }
 

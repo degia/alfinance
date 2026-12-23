@@ -202,11 +202,6 @@ const isHealthy = computed(() => actualBalance.value >= 0);
 
 type SummaryCard = {
     label: string;
-    /**
-     * Nominal mentah untuk count-up. Null bila nilainya belum bisa dihitung
-     * atau bukan rupiah, sehingga kartu menampilkan `value` apa adanya.
-     */
-    amount: number | null;
     value: string;
     hint: string;
     tone: string;
@@ -217,14 +212,12 @@ type SummaryCard = {
 const summaryCards = computed<SummaryCard[]>(() => [
     {
         label: 'Rencana pengeluaran',
-        amount: planTotal.value,
         value: formatCurrency(planTotal.value),
         hint: `${rows.value.length} baris rencana`,
         tone: '',
     },
     {
         label: 'Saldo aktual',
-        amount: actualBalance.value,
         value: formatCurrency(actualBalance.value),
         hint: 'Saldo saat ini dikurangi total rencana',
         tone: isHealthy.value
@@ -233,7 +226,6 @@ const summaryCards = computed<SummaryCard[]>(() => [
     },
     {
         label: 'Nice to have',
-        amount: niceToHave.value,
         value: formatCurrency(niceToHave.value),
         hint: 'Saldo saat ini dikurangi saldo minimum dan rencana pengeluaran',
         tone:

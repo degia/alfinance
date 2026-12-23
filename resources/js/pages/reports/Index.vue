@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import { FileBarChart, Search, X } from '@lucide/vue';
 import AnimatedNumber from '@/components/AnimatedNumber.vue';
@@ -62,10 +62,31 @@ const tabs: { key: ReportTab; label: string }[] = [
 
 const activeTab = ref<ReportTab>('cash_flow');
 
+/** Nilai "semua": `SelectItem` menolak string kosong. */
+const NONE = '__none__';
+
 const fromInput = ref(monthToDate(props.filters.from));
 const toInput = ref(monthToDate(props.filters.to));
-const accountInput = ref(props.filters.account_id ?? '');
-const categoryInput = ref(props.filters.category_id ?? '');
+const accountInput = ref(idToSelect(props.filters.account_id));
+const categoryInput = ref(idToSelect(props.filters.category_id));
+
+// `preserveState` menjaga tab yang sedang dibuka, tetapi juga membuat isian
+// filter tidak dibuat ulang; nilainya disusulkan dari server supaya "hapus
+// filter" dan tombol kembali browser ikut mengubah isiannya.
+watch(
+    () => props.filters,
+    (filters) => {
+        fromInput.value = monthToDate(filters.from);
+        toInput.value = monthToDate(filters.to);
+        accountInput.value = idToSelect(filters.account_id);
+        categoryInput.value = idToSelect(filters.category_id);
+    },
+);
+
+/** Nilai select dari id di props; select hanya mengenal string. */
+function idToSelect(id: number | null): string {
+    return id === null ? NONE : String(id);
+}
 
 function monthToDate(month: string): string {
     return /^\d{4}-\d{2}$/.test(month) ? `${month}-01` : month;
@@ -86,25 +107,27 @@ function applyFilters(): void {
         to: dateToMonth(toInput.value),
     };
 
-    if (accountInput.value !== '') {
+    if (accountInput.value !== NONE) {
         query.account_id = Number(accountInput.value);
     }
 
-    if (categoryInput.value !== '') {
+    if (categoryInput.value !== NONE) {
         query.category_id = Number(categoryInput.value);
     }
 
-    router.get(reportsIndex({ query }).url, {
-        preserveState: true,
-        preserveScroll: true,
-    });
+    router.get(
+        reportsIndex({ query }).url,
+        {},
+        { preserveState: true, preserveScroll: true },
+    );
 }
 
 function clearFilters(): void {
-    router.get(reportsIndex().url, {
-        preserveState: true,
-        preserveScroll: true,
-    });
+    router.get(
+        reportsIndex().url,
+        {},
+        { preserveState: true, preserveScroll: true },
+    );
 }
 
 /*
@@ -193,7 +216,7 @@ function expenseChangeTone(value: string): string {
                             <SelectValue placeholder="Semua akun" />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="">Semua akun</SelectItem>
+                            <SelectItem :value="NONE">Semua akun</SelectItem>
                             <SelectItem
                                 v-for="account in props.options.accounts"
                                 :key="account.id"
@@ -212,7 +235,7 @@ function expenseChangeTone(value: string): string {
                             <SelectValue placeholder="Semua kategori" />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="">Semua kategori</SelectItem>
+                            <SelectItem :value="NONE">Semua kategori</SelectItem>
                             <SelectItem
                                 v-for="category in props.options.categories"
                                 :key="category.id"

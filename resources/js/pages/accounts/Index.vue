@@ -117,18 +117,19 @@ function submit(): void {
 }
 
 function archiveAccount(account: AccountListItem): void {
-    router.post(archive(account.id).url, { preserveScroll: true });
+    router.post(archive(account.id).url, {}, { preserveScroll: true });
 }
 
 function restoreAccount(account: AccountListItem): void {
-    router.post(restore(account.id).url, { preserveScroll: true });
+    router.post(restore(account.id).url, {}, { preserveScroll: true });
 }
 
 function setFilter(archived: boolean): void {
-    router.get(index.url({ query: { archived: archived ? '1' : undefined } }), {
-        preserveScroll: true,
-        replace: true,
-    });
+    router.get(
+        index.url({ query: { archived: archived ? '1' : undefined } }),
+        {},
+        { preserveScroll: true, replace: true },
+    );
 }
 
 function creditTone(percent: number): string {

@@ -28,6 +28,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { formatCurrency } from '@/lib/format';
+import { staggerStyle } from '@/lib/motion';
 import { index as budgetsIndex, store as storeBudget } from '@/routes/budgets';
 import type {
     BudgetCell,
