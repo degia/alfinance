@@ -15,15 +15,31 @@ import {
     PointElement,
     Tooltip,
 } from 'chart.js';
+import type { ChartDataset } from 'chart.js';
 import { Head, router } from '@inertiajs/vue3';
-import { ArrowDownRight, ArrowUpRight, HeartPulse, Minus } from '@lucide/vue';
+import {
+    ArrowDownRight,
+    ArrowUpRight,
+    ChartArea,
+    ChartBar,
+    ChartColumn,
+    ChartLine,
+    ChartPie,
+    Donut,
+    HeartPulse,
+    Minus,
+} from '@lucide/vue';
 import AnimatedNumber from '@/components/AnimatedNumber.vue';
+import ChartTypeToggle from '@/components/ChartTypeToggle.vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { useAppearance } from '@/composables/useAppearance';
+import { useAutoRefresh } from '@/composables/useAutoRefresh';
+import { useChartType } from '@/composables/useChartType';
 import { chartAnimation, chartToken } from '@/lib/chart';
 import { formatCurrency, formatDate, toNumber } from '@/lib/format';
 import { dashboard } from '@/routes';
@@ -65,6 +81,15 @@ defineOptions({
 const props = defineProps<DashboardProps>();
 
 /*
+| Angka dashboard dihitung di antrean setelah transaksi disimpan, jadi halaman
+| yang dibuka tepat sesudahnya masih memuat angka lama. Selama server menandai
+| hitung ulang belum selesai, data dimuat ulang sampai angkanya final.
+*/
+const autoRefresh = useAutoRefresh(
+    () => props.is_refreshing || props.kpi.is_pending,
+);
+
+/*
 |--------------------------------------------------------------------------
 | Periode
 |--------------------------------------------------------------------------
@@ -92,18 +117,34 @@ function applyMonth(month: string): void {
         return;
     }
 
-    router.get(dashboard({ query: { month } }).url, {
-        preserveState: true,
-        preserveScroll: true,
-    });
+    autoRefresh.pause();
+
+    // Argumen kedua adalah DATA; opsi harus di argumen ketiga. Kalau tertukar,
+    // opsinya ikut terkirim sebagai query string dan tidak berefek.
+    router.get(
+        dashboard({ query: { month } }).url,
+        {},
+        {
+            preserveState: true,
+            preserveScroll: true,
+            onFinish: autoRefresh.resume,
+        },
+    );
 }
 
 function applyTrend(months: number): void {
+    autoRefresh.pause();
+
     router.get(
         dashboard({
             query: { month: props.month, trend: months },
         }).url,
-        { preserveState: true, preserveScroll: true },
+        {},
+        {
+            preserveState: true,
+            preserveScroll: true,
+            onFinish: autoRefresh.resume,
+        },
     );
 }
 
@@ -196,11 +237,83 @@ function changeLabel(card: KpiCard): string {
 
 /*
 |--------------------------------------------------------------------------
+| Jenis grafik
+|--------------------------------------------------------------------------
+| Setiap kartu punya pilihannya sendiri dan diingat per browser. Nilai
+| bawaannya adalah bentuk yang paling cocok untuk datanya; alasannya ada di
+| komentar masing-masing grafik di bawah.
+*/
+const SERIES_TYPES = [
+    { value: 'area', label: 'Area', icon: ChartArea },
+    { value: 'line', label: 'Garis', icon: ChartLine },
+    { value: 'bar', label: 'Batang', icon: ChartColumn },
+] as const;
+
+const BREAKDOWN_TYPES = [
+    { value: 'doughnut', label: 'Donat', icon: Donut },
+    { value: 'pie', label: 'Pai', icon: ChartPie },
+    { value: 'bar', label: 'Batang', icon: ChartBar },
+] as const;
+
+type SeriesType = (typeof SERIES_TYPES)[number]['value'];
+type BreakdownType = (typeof BREAKDOWN_TYPES)[number]['value'];
+
+const dailyType = useChartType<SeriesType>(
+    'daily',
+    SERIES_TYPES.map((type) => type.value),
+    'area',
+);
+const trendType = useChartType<SeriesType>(
+    'trend',
+    SERIES_TYPES.map((type) => type.value),
+    'bar',
+);
+const breakdownType = useChartType<BreakdownType>(
+    'breakdown',
+    BREAKDOWN_TYPES.map((type) => type.value),
+    'doughnut',
+);
+
+/** Dataset pemasukan & pengeluaran dalam bentuk yang dipilih user. */
+function cashFlowDatasets(
+    points: { income: string; expense: string }[],
+    type: SeriesType,
+): ChartDataset<'bar' | 'line', number[]>[] {
+    return (['income', 'expense'] as const).map((key) => {
+        const base = {
+            label: key === 'income' ? 'Pemasukan' : 'Pengeluaran',
+            data: points.map((point) => toNumber(point[key]) ?? 0),
+        };
+
+        if (type === 'bar') {
+            return {
+                ...base,
+                type: 'bar',
+                backgroundColor: chartToken(key),
+                borderRadius: 4,
+            };
+        }
+
+        return {
+            ...base,
+            type: 'line',
+            borderColor: chartToken(key),
+            backgroundColor: chartToken(
+                key === 'income' ? 'incomeSoft' : 'expenseSoft',
+            ),
+            borderWidth: 2,
+            fill: type === 'area',
+        };
+    });
+}
+
+/*
+|--------------------------------------------------------------------------
 | Tren arus kas
 |--------------------------------------------------------------------------
-| Bar, bukan line: yang dibandingkan antar bulan adalah total per bulan, dan
-| batang membuat bulan tanpa transaksi tetap terlihat sebagai kolom kosong
-| alih-alih garis yang tampak kontinu.
+| Bawaannya bar, bukan line: yang dibandingkan antar bulan adalah total per
+| bulan, dan batang membuat bulan tanpa transaksi tetap terlihat sebagai kolom
+| kosong alih-alih garis yang tampak kontinu.
 */
 const trendCanvas = ref<HTMLCanvasElement | null>(null);
 let trendChart: Chart | null = null;
@@ -215,23 +328,10 @@ function renderTrendChart(): void {
     const points = props.cash_flow.points;
 
     trendChart = new Chart(trendCanvas.value, {
-        type: 'bar',
+        type: trendType.value === 'bar' ? 'bar' : 'line',
         data: {
             labels: points.map((point) => point.label),
-            datasets: [
-                {
-                    label: 'Pemasukan',
-                    data: points.map((point) => toNumber(point.income) ?? 0),
-                    backgroundColor: chartToken('income'),
-                    borderRadius: 4,
-                },
-                {
-                    label: 'Pengeluaran',
-                    data: points.map((point) => toNumber(point.expense) ?? 0),
-                    backgroundColor: chartToken('expense'),
-                    borderRadius: 4,
-                },
-            ],
+            datasets: cashFlowDatasets(points, trendType.value),
         },
         options: {
             responsive: true,
@@ -264,8 +364,8 @@ function renderTrendChart(): void {
 |--------------------------------------------------------------------------
 | Tren harian
 |--------------------------------------------------------------------------
-| Line, bukan bar: yang di sini adalah urutan hari dalam satu bulan, bukan
-| perbandingan antar bulan. Bar tetap dipakai di `renderTrendChart()` karena
+| Bawaannya area/line, bukan bar: yang di sini adalah urutan hari dalam satu
+| bulan, bukan perbandingan antar bulan. Bar jadi bawaan `renderTrendChart()` karena
 | total per bulan lebih tepat dibaca sebagai kolom; line lebih tepat untuk
 | sebaran per hari, dan hari tanpa transaksi terlihat datar, bukan sebagai
 | kolom kosong yang memenuhi setengah kartu.
@@ -295,27 +395,10 @@ function renderDailyChart(): void {
     const points = props.daily_cash_flow.points;
 
     dailyChart = new Chart(dailyCanvas.value, {
-        type: 'line',
+        type: dailyType.value === 'bar' ? 'bar' : 'line',
         data: {
             labels: points.map((point) => point.label),
-            datasets: [
-                {
-                    label: 'Pemasukan',
-                    data: points.map((point) => toNumber(point.income) ?? 0),
-                    borderColor: chartToken('income'),
-                    backgroundColor: chartToken('incomeSoft'),
-                    borderWidth: 2,
-                    fill: true,
-                },
-                {
-                    label: 'Pengeluaran',
-                    data: points.map((point) => toNumber(point.expense) ?? 0),
-                    borderColor: chartToken('expense'),
-                    backgroundColor: chartToken('expenseSoft'),
-                    borderWidth: 2,
-                    fill: true,
-                },
-            ],
+            datasets: cashFlowDatasets(points, dailyType.value),
         },
         options: {
             responsive: true,
@@ -418,41 +501,88 @@ function renderBreakdownChart(): void {
         return;
     }
 
+    const data = {
+        labels: slices.map((slice) => slice.label),
+        datasets: [
+            {
+                data: slices.map((slice) => slice.amount),
+                backgroundColor: slices.map((slice) => slice.color),
+                borderWidth: 0,
+            },
+        ],
+    };
+
+    const total = slices.reduce((sum, slice) => sum + slice.amount, 0);
+    const tooltipLabel = (label: string, amount: number): string => {
+        const percent = total > 0 ? ((amount / total) * 100).toFixed(1) : '0';
+
+        return `${label}: ${formatCurrency(amount)} (${percent}%)`;
+    };
+
+    if (breakdownType.value === 'bar') {
+        breakdownChart = new Chart(breakdownCanvas.value, {
+            type: 'bar',
+            data,
+            options: {
+                // Mendatar supaya nama kategori yang panjang tetap terbaca.
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: chartAnimation(),
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            title: () => '',
+                            label: (context) =>
+                                tooltipLabel(
+                                    context.label,
+                                    context.parsed.x ?? 0,
+                                ),
+                        },
+                    },
+                },
+                scales: {
+                    // Nominalnya sudah tertulis di daftar bawah grafik, dan
+                    // label rupiah tidak muat di kartu sesempit ini.
+                    x: {
+                        ticks: { display: false, maxTicksLimit: 5 },
+                        grid: { color: chartToken('grid') },
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: {
+                            callback: (_, index) => {
+                                const label = slices[index]?.label ?? '';
+
+                                return label.length > 12
+                                    ? `${label.slice(0, 11)}…`
+                                    : label;
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        return;
+    }
+
     breakdownChart = new Chart(breakdownCanvas.value, {
         type: 'doughnut',
-        data: {
-            labels: slices.map((slice) => slice.label),
-            datasets: [
-                {
-                    data: slices.map((slice) => slice.amount),
-                    backgroundColor: slices.map((slice) => slice.color),
-                    borderWidth: 0,
-                },
-            ],
-        },
+        data,
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '65%',
+            // Pai adalah donat tanpa lubang.
+            cutout: breakdownType.value === 'pie' ? 0 : '65%',
             animation: chartAnimation(),
             plugins: {
                 legend: { display: false },
                 tooltip: {
                     callbacks: {
-                        label: (context) => {
-                            const total = context.dataset.data.reduce(
-                                (sum, value) => sum + (value ?? 0),
-                                0,
-                            );
-                            const percent =
-                                total > 0
-                                    ? ((context.parsed / total) * 100).toFixed(
-                                          1,
-                                      )
-                                    : '0';
-
-                            return `${context.label}: ${formatCurrency(context.parsed)} (${percent}%)`;
-                        },
+                        label: (context) =>
+                            tooltipLabel(context.label, context.parsed),
                     },
                 },
             },
@@ -499,22 +629,32 @@ onBeforeUnmount(() => {
     breakdownChart?.destroy();
 });
 
+/*
+| Yang dibandingkan isi datanya, bukan referensinya: muat ulang otomatis selalu
+| mengirim objek baru, dan tanpa ini grafik digambar ulang dari nol (berkedip)
+| walaupun angkanya sama.
+|
+| `post` karena `<canvas>` ada di balik `v-if`: bulan yang tadinya kosong baru
+| memasang canvas setelah patch DOM, jadi watcher `pre` (default) akan
+| menggambar ke canvas yang masih null.
+*/
 watch(
-    () => props.cash_flow.points,
+    [() => JSON.stringify(props.cash_flow.points), trendType],
     () => renderTrendChart(),
-    { deep: true },
+    { flush: 'post' },
 );
 
 watch(
-    () => props.daily_cash_flow.points,
+    [() => JSON.stringify(props.daily_cash_flow.points), dailyType],
     () => renderDailyChart(),
-    // `post` karena `<canvas>` ada di balik `v-if`: bulan yang tadinya kosong
-    // baru memasang canvas setelah patch DOM, jadi watcher `pre` (default)
-    // akan menggambar ke canvas yang masih null.
-    { deep: true, flush: 'post' },
+    { flush: 'post' },
 );
 
-watch(donutSlices, () => renderBreakdownChart(), { deep: true });
+watch(
+    [() => JSON.stringify(donutSlices.value), breakdownType],
+    () => renderBreakdownChart(),
+    { flush: 'post' },
+);
 
 /*
 | Chart digambar ke canvas, jadi warna token harus dibaca ulang saat tema
@@ -541,6 +681,15 @@ watch(resolvedAppearance, () => {
             />
 
             <div class="flex flex-wrap items-center gap-2">
+                <span
+                    v-if="props.is_refreshing"
+                    role="status"
+                    class="flex items-center gap-1.5 text-xs text-muted-foreground"
+                >
+                    <Spinner class="size-3.5" />
+                    Memperbarui angka…
+                </span>
+
                 <select
                     v-model="monthInput"
                     aria-label="Pilih bulan"
@@ -663,14 +812,27 @@ watch(resolvedAppearance, () => {
                         </p>
                     </div>
 
-                    <p class="text-xs text-muted-foreground">
-                        {{ formatCurrency(props.daily_cash_flow.total_income) }}
-                        masuk ·
-                        {{
-                            formatCurrency(props.daily_cash_flow.total_expense)
-                        }}
-                        keluar
-                    </p>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <p class="text-xs text-muted-foreground">
+                            {{
+                                formatCurrency(
+                                    props.daily_cash_flow.total_income,
+                                )
+                            }}
+                            masuk ·
+                            {{
+                                formatCurrency(
+                                    props.daily_cash_flow.total_expense,
+                                )
+                            }}
+                            keluar
+                        </p>
+                        <ChartTypeToggle
+                            v-model="dailyType"
+                            label="Pemasukan & pengeluaran harian"
+                            :options="SERIES_TYPES"
+                        />
+                    </div>
                 </div>
 
                 <div v-if="dailyHasData" class="h-64">
@@ -696,12 +858,25 @@ watch(resolvedAppearance, () => {
                         class="flex flex-wrap items-center justify-between gap-2"
                     >
                         <h3 class="text-sm font-semibold">Arus kas bulanan</h3>
-                        <p class="text-xs text-muted-foreground">
-                            {{ formatCurrency(props.cash_flow.total_income) }}
-                            masuk ·
-                            {{ formatCurrency(props.cash_flow.total_expense) }}
-                            keluar
-                        </p>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <p class="text-xs text-muted-foreground">
+                                {{
+                                    formatCurrency(props.cash_flow.total_income)
+                                }}
+                                masuk ·
+                                {{
+                                    formatCurrency(
+                                        props.cash_flow.total_expense,
+                                    )
+                                }}
+                                keluar
+                            </p>
+                            <ChartTypeToggle
+                                v-model="trendType"
+                                label="Arus kas bulanan"
+                                :options="SERIES_TYPES"
+                            />
+                        </div>
                     </div>
 
                     <div class="h-64">
@@ -726,13 +901,26 @@ watch(resolvedAppearance, () => {
 
             <Card class="rounded-2xl border-0 shadow-neu-flat">
                 <CardContent class="flex flex-col gap-4">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-sm font-semibold">
-                            Komposisi pengeluaran
-                        </h3>
-                        <span class="text-xs text-muted-foreground">
-                            {{ formatCurrency(props.expense_breakdown.total) }}
-                        </span>
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-2"
+                    >
+                        <div>
+                            <h3 class="text-sm font-semibold">
+                                Komposisi pengeluaran
+                            </h3>
+                            <p class="text-xs text-muted-foreground">
+                                {{
+                                    formatCurrency(
+                                        props.expense_breakdown.total,
+                                    )
+                                }}
+                            </p>
+                        </div>
+                        <ChartTypeToggle
+                            v-model="breakdownType"
+                            label="Komposisi pengeluaran"
+                            :options="BREAKDOWN_TYPES"
+                        />
                     </div>
 
                     <div v-if="props.expense_breakdown.has_data" class="h-40">

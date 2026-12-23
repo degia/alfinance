@@ -2,15 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RecomputeBudgetProgressJob;
+use App\Jobs\RecomputeDashboardSnapshotJob;
+use App\Jobs\RecomputeFinancialHealthJob;
 use App\Models\Account;
 use App\Models\DashboardDailySnapshot;
 use App\Models\DashboardSnapshot;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Cache\CacheContext;
+use App\Services\Cache\WorkspaceCache;
 use App\Services\Dashboard\DashboardAggregator;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -316,6 +322,105 @@ class DashboardTest extends TestCase
                 ->where('daily_cash_flow.total_income', '0.00')
                 ->has('daily_cash_flow.points', CarbonImmutable::now()->daysInMonth),
             );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Angka menyusul setelah transaksi disimpan
+    |--------------------------------------------------------------------------
+    | Di produksi job agregat berjalan di antrean, jadi dashboard bisa dibuka
+    | SEBELUM job selesai. Antrean dipalsukan di sini supaya urutan itu terjadi.
+    */
+
+    public function test_opening_the_dashboard_before_the_job_finishes_does_not_pin_old_numbers(): void
+    {
+        [$workspace, $account] = $this->workspaceWithCash();
+        $month = CarbonImmutable::now()->format('Y-m');
+
+        Transaction::factory()->forWorkspace($workspace)->from($account)
+            ->expense('50000.00')->on($month.'-01')->create();
+        app(DashboardAggregator::class)->recomputeForMonth($workspace->id, $month);
+
+        Queue::fake();
+
+        $this->recordExpense($account, '25000.00', $month.'-01');
+
+        // Job belum jalan: angka lama, tapi halaman tahu harus memuat ulang.
+        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('is_refreshing', true)
+            ->where('daily_cash_flow.total_expense', '50000.00'));
+
+        $this->runQueuedAggregates();
+
+        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('is_refreshing', false)
+            ->where('daily_cash_flow.total_expense', '75000.00'));
+    }
+
+    public function test_finishing_a_job_drops_numbers_cached_while_it_was_running(): void
+    {
+        [$workspace, $account] = $this->workspaceWithCash();
+        $month = CarbonImmutable::now()->format('Y-m');
+
+        Transaction::factory()->forWorkspace($workspace)->from($account)
+            ->expense('50000.00')->on($month.'-01')->create();
+        app(DashboardAggregator::class)->recomputeForMonth($workspace->id, $month);
+
+        Queue::fake();
+
+        // Cache terisi angka lama, lalu transaksi masuk tanpa event sehingga
+        // tidak ada yang menghapus cache selain job itu sendiri.
+        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('daily_cash_flow.total_expense', '50000.00'));
+        Transaction::factory()->forWorkspace($workspace)->from($account)
+            ->expense('40000.00')->on($month.'-01')->create();
+
+        app()->call([new RecomputeDashboardSnapshotJob($workspace->id, $month), 'handle']);
+
+        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('daily_cash_flow.total_expense', '90000.00'));
+    }
+
+    public function test_a_transaction_saved_while_the_job_runs_keeps_the_page_refreshing(): void
+    {
+        [$workspace] = $this->workspaceWithCash();
+        $cache = app(WorkspaceCache::class);
+
+        $cache->markRefreshing($workspace->id, CacheContext::Dashboard, '2026-12');
+        $seenByRunningJob = $cache->refreshToken($workspace->id, CacheContext::Dashboard, '2026-12');
+        $cache->markRefreshing($workspace->id, CacheContext::Dashboard, '2026-12');
+
+        $cache->finishRefreshing($workspace->id, CacheContext::Dashboard, '2026-12', $seenByRunningJob);
+
+        $this->assertTrue($cache->isRefreshing($workspace->id, '2026-12'));
+        $this->assertFalse($cache->isRefreshing($workspace->id, '2026-11'));
+        $this->assertFalse($cache->isRefreshing($workspace->id + 1, '2026-12'));
+    }
+
+    private function recordExpense(Account $account, string $amount, string $date): void
+    {
+        $this->post(route('transactions.store'), [
+            'account_id' => $account->id,
+            'type' => 'expense',
+            'amount' => $amount,
+            'occurred_at' => $date,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+    }
+
+    /**
+     * Jalankan job agregat yang tertahan di antrean palsu, termasuk job yang
+     * baru diantrekan oleh job lain.
+     */
+    private function runQueuedAggregates(): void
+    {
+        foreach ([RecomputeDashboardSnapshotJob::class, RecomputeBudgetProgressJob::class, RecomputeFinancialHealthJob::class] as $class) {
+            $jobs = Queue::pushed($class);
+            $this->assertNotEmpty($jobs, $class.' tidak diantrekan.');
+
+            foreach ($jobs as $job) {
+                app()->call([$job, 'handle']);
+            }
+        }
     }
 
     /**

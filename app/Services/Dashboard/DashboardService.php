@@ -59,9 +59,14 @@ class DashboardService
         $month = $this->resolveMonth($month);
         $trendMonths = $this->normalizeTrendMonths($trendMonths);
 
-        return [
+        // Dibaca SEBELUM angkanya: kalau sudah false di sini, semua angka di
+        // bawah pasti dibaca setelah hitung ulang selesai.
+        $isRefreshing = $this->cache->isRefreshing($workspaceId, MonthPeriod::key($month));
+
+        $payload = [
             'month' => MonthPeriod::key($month),
             'month_label' => MonthPeriod::label(MonthPeriod::key($month)),
+            'is_refreshing' => $isRefreshing,
             'trend_months' => $trendMonths,
             'kpi' => $this->kpi($workspaceId, $month),
             'cash_flow' => $this->cashFlowTrend($workspaceId, $month, $trendMonths),
@@ -70,6 +75,14 @@ class DashboardService
             'recent_transactions' => $this->recentTransactions($workspaceId),
             'health' => $this->health->current($workspaceId, $month),
         ];
+
+        if ($isRefreshing) {
+            // Angka yang baru saja dibaca mungkin masih lama; jangan biarkan
+            // tersimpan di cache melewati selesainya job.
+            $this->cache->forgetAll($workspaceId);
+        }
+
+        return $payload;
     }
 
     /**

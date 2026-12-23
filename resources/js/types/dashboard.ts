@@ -130,6 +130,11 @@ export type DashboardProps = {
     month: string;
     month_label: string;
     month_options: DashboardMonthOption[];
+    /**
+     * True selama agregat bulan ini masih dihitung ulang di antrean setelah
+     * ada transaksi yang berubah; halaman memuat ulang datanya sendiri.
+     */
+    is_refreshing: boolean;
     trend_months: number;
     kpi: DashboardKpi;
     cash_flow: CashFlowTrend;

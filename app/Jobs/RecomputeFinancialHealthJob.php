@@ -2,11 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\RefreshesWorkspaceAggregate;
+use App\Services\Cache\CacheContext;
 use App\Services\FinancialHealth\FinancialHealthService;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Menghitung ulang skor kesehatan finansial satu workspace + bulan
@@ -20,9 +21,10 @@ use Illuminate\Support\Facades\Log;
  * berakhir pada baris yang sama. Unik per workspace + bulan supaya banyak
  * transaksi beruntun hanya memicu satu perhitungan.
  */
-class RecomputeFinancialHealthJob implements ShouldBeUnique, ShouldQueue
+class RecomputeFinancialHealthJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
+    use RefreshesWorkspaceAggregate;
 
     private const UNIQUE_FOR_SECONDS = 300;
 
@@ -33,17 +35,11 @@ class RecomputeFinancialHealthJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(FinancialHealthService $health): void
     {
-        try {
-            $health->recompute($this->workspaceId, $this->month);
-        } catch (\Throwable $exception) {
-            // Skor yang gagal dihitung tidak boleh menggagalkan penulisan
-            // transaksi; angka lama tetap tampil sampai eksekusi berikutnya.
-            Log::error('Gagal menghitung ulang skor kesehatan finansial.', [
-                'workspace_id' => $this->workspaceId,
-                'month' => $this->month,
-                'exception' => $exception->getMessage(),
-            ]);
-        }
+        $this->refreshAggregate(
+            CacheContext::FinancialHealth,
+            fn () => $health->recompute($this->workspaceId, $this->month),
+            'Gagal menghitung ulang skor kesehatan finansial.',
+        );
     }
 
     public function uniqueId(): string

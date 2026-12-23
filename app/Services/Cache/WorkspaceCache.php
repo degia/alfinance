@@ -7,6 +7,7 @@ use Illuminate\Cache\RedisStore;
 use Illuminate\Redis\Connections\Connection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Wrapper cache per workspace (ARCHITECTURE.md §2.1, Fase 6).
@@ -38,6 +39,12 @@ class WorkspaceCache
      * daftar mentah boleh langsung ke DB asal dibungkus cache 30–60 detik.
      */
     public const TTL_LIST = 60;
+
+    /**
+     * Umur penanda "sedang dihitung ulang". Hanya jaring pengaman kalau job
+     * mati sebelum sempat menghapus penandanya sendiri.
+     */
+    private const TTL_REFRESHING = 120;
 
     /**
      * Berapa banyak kunci yang dihapus per panggilan `del`, supaya invalidasi
@@ -134,9 +141,12 @@ class WorkspaceCache
         $redis = $this->redis();
 
         if ($redis === null) {
-            // Tanpa index (mis. cache `array` saat test), tidak ada cara
-            // menghapus "semua periode" tanpa scan. Karena cache `array`
-            // sudah terisolasi per request, ini tidak mengubah hasil apa pun.
+            foreach ($this->fallbackIndex($indexKey) as $key) {
+                Cache::forget($key);
+            }
+
+            Cache::forget($indexKey);
+
             return;
         }
 
@@ -187,6 +197,59 @@ class WorkspaceCache
 
     /*
      |--------------------------------------------------------------------------
+     | Penanda hitung ulang
+     |--------------------------------------------------------------------------
+     |
+     | Listener memasang penanda saat mengantrekan job agregat dan job
+     | menghapusnya setelah selesai. Dashboard membacanya supaya tahu bahwa
+     | angka yang tampil masih akan berubah dan perlu dimuat ulang.
+     |
+     | Isinya token acak: job hanya menghapus penanda yang ia lihat saat mulai,
+     | jadi penanda dari perubahan yang datang di tengah jalan tidak ikut hilang.
+     */
+
+    public function markRefreshing(int $workspaceId, CacheContext $context, string $period): void
+    {
+        Cache::put(
+            $this->refreshingKey($workspaceId, $context, $period),
+            Str::random(16),
+            self::TTL_REFRESHING,
+        );
+    }
+
+    public function refreshToken(int $workspaceId, CacheContext $context, string $period): ?string
+    {
+        return Cache::get($this->refreshingKey($workspaceId, $context, $period));
+    }
+
+    public function finishRefreshing(int $workspaceId, CacheContext $context, string $period, ?string $token): void
+    {
+        if ($token !== null && $this->refreshToken($workspaceId, $context, $period) === $token) {
+            Cache::forget($this->refreshingKey($workspaceId, $context, $period));
+        }
+    }
+
+    /**
+     * True selama ada agregat bulan itu yang masih menunggu dihitung ulang.
+     */
+    public function isRefreshing(int $workspaceId, string $period): bool
+    {
+        foreach ([CacheContext::Dashboard, CacheContext::DashboardBreakdown, CacheContext::FinancialHealth] as $context) {
+            if ($this->refreshToken($workspaceId, $context, $period) !== null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function refreshingKey(int $workspaceId, CacheContext $context, string $period): string
+    {
+        return sprintf('ws:%d:_refreshing:%s:%s', $workspaceId, $context->value, $period);
+    }
+
+    /*
+     |--------------------------------------------------------------------------
      | Index kunci
      |--------------------------------------------------------------------------
      |
@@ -212,6 +275,10 @@ class WorkspaceCache
         $redis = $this->redis();
 
         if ($redis === null) {
+            $indexKey = $this->indexKey($workspaceId, $context);
+
+            Cache::forever($indexKey, array_values(array_unique([...$this->fallbackIndex($indexKey), $key])));
+
             return;
         }
 
@@ -246,8 +313,20 @@ class WorkspaceCache
     }
 
     /**
+     * Index untuk store selain Redis (mis. `array` saat test), disimpan sebagai
+     * daftar biasa. Tanpa ini invalidasi tidak berefek di test, sehingga bug
+     * cache basi tidak bisa tertangkap di sana.
+     *
+     * @return array<int, string>
+     */
+    private function fallbackIndex(string $indexKey): array
+    {
+        return (array) Cache::get($indexKey, []);
+    }
+
+    /**
      * Koneksi Redis milik cache store yang aktif, atau null kalau store bukan
-     * Redis (mis. `array` saat test) sehingga tidak ada index yang bisa ditulis.
+     * Redis (mis. `array` saat test); lihat {@see fallbackIndex()}.
      */
     private function redis(): ?Connection
     {

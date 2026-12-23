@@ -2,11 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\RefreshesWorkspaceAggregate;
+use App\Services\Cache\CacheContext;
 use App\Services\Dashboard\DashboardAggregator;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Membangun ulang `dashboard_snapshots` untuk satu workspace + bulan
@@ -25,9 +26,10 @@ use Illuminate\Support\Facades\Log;
  * workspace datang dari argumen dan query di {@see DashboardAggregator} sudah
  * eksplisit `workspace_id`.
  */
-class RecomputeDashboardSnapshotJob implements ShouldBeUnique, ShouldQueue
+class RecomputeDashboardSnapshotJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
+    use RefreshesWorkspaceAggregate;
 
     private const UNIQUE_FOR_SECONDS = 300;
 
@@ -38,17 +40,16 @@ class RecomputeDashboardSnapshotJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(DashboardAggregator $aggregator): void
     {
-        try {
-            $aggregator->recomputeForMonth($this->workspaceId, $this->month);
-        } catch (\Throwable $exception) {
-            // Kegagalan agregat tidak boleh menggagalkan penulisan transaksi:
-            // angka dashboard dibangun ulang pada eksekusi berikutnya.
-            Log::error('Gagal membangun ulang snapshot dashboard.', [
-                'workspace_id' => $this->workspaceId,
-                'month' => $this->month,
-                'exception' => $exception->getMessage(),
-            ]);
-        }
+        $this->refreshAggregate(
+            CacheContext::Dashboard,
+            fn () => $aggregator->recomputeForMonth($this->workspaceId, $this->month),
+            'Gagal membangun ulang snapshot dashboard.',
+        );
+
+        // Skor kesehatan dihitung DARI snapshot ini, jadi baru diantrekan
+        // setelah snapshot tertulis. Kalau keduanya diantrekan bersamaan,
+        // worker lain bisa menghitung skor dari snapshot yang masih lama.
+        RecomputeFinancialHealthJob::dispatch($this->workspaceId, $this->month);
     }
 
     public function uniqueId(): string

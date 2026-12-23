@@ -9,7 +9,8 @@ use App\Events\DebtPaymentRemoved;
 use App\Events\TransactionDeleted;
 use App\Events\TransactionSaved;
 use App\Jobs\RecomputeDashboardSnapshotJob;
-use App\Jobs\RecomputeFinancialHealthJob;
+use App\Services\Cache\CacheContext;
+use App\Services\Cache\WorkspaceCache;
 use Carbon\CarbonImmutable;
 
 /**
@@ -19,7 +20,8 @@ use Carbon\CarbonImmutable;
  * Setelah `InvalidateWorkspaceCache` menghapus kunci, angka barunya dihitung
  * di belakang layar:
  * - `RecomputeDashboardSnapshotJob` → mengisi `dashboard_snapshots`.
- * - `RecomputeFinancialHealthJob` → mengisi `financial_health_scores`.
+ * - `RecomputeFinancialHealthJob` → mengisi `financial_health_scores`,
+ *   diantrekan oleh job di atas karena skornya dihitung dari snapshot.
  *
  * Keduanya unik per workspace + bulan, jadi banyak transaksi pada bulan yang
  * sama hanya menghasilkan satu eksekusi job.
@@ -30,6 +32,8 @@ use Carbon\CarbonImmutable;
  */
 class ScheduleAggregateRecompute
 {
+    public function __construct(private readonly WorkspaceCache $cache) {}
+
     public function handleTransactionSaved(TransactionSaved $event): void
     {
         // Bisa lebih dari satu bulan: tanggal transaksi yang dikoreksi ke bulan
@@ -68,7 +72,11 @@ class ScheduleAggregateRecompute
 
     private function queue(int $workspaceId, string $month): void
     {
+        // Penanda dipasang SEBELUM dispatch: job bisa selesai lebih dulu.
+        $this->cache->markRefreshing($workspaceId, CacheContext::Dashboard, $month);
+        $this->cache->markRefreshing($workspaceId, CacheContext::FinancialHealth, $month);
+
+        // Skor kesehatan menyusul dari dalam job ini, setelah snapshot tertulis.
         RecomputeDashboardSnapshotJob::dispatch($workspaceId, $month);
-        RecomputeFinancialHealthJob::dispatch($workspaceId, $month);
     }
 }

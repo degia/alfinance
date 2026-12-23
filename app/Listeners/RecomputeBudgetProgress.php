@@ -6,6 +6,8 @@ use App\Events\TransactionDeleted;
 use App\Events\TransactionSaved;
 use App\Jobs\RecomputeBudgetProgressJob;
 use App\Services\Budgets\BudgetService;
+use App\Services\Cache\CacheContext;
+use App\Services\Cache\WorkspaceCache;
 
 /**
  * Setiap transaksi yang tersimpan atau terhapus membuat progress anggaran
@@ -21,6 +23,8 @@ use App\Services\Budgets\BudgetService;
  */
 class RecomputeBudgetProgress
 {
+    public function __construct(private readonly WorkspaceCache $cache) {}
+
     public function handleSaved(TransactionSaved $event): void
     {
         // Bisa lebih dari satu bulan: tanggal transaksi yang dikoreksi ke bulan
@@ -37,6 +41,8 @@ class RecomputeBudgetProgress
 
     private function queueFor(int $workspaceId, string $month): void
     {
+        $this->cache->markRefreshing($workspaceId, CacheContext::DashboardBreakdown, $month);
+
         RecomputeBudgetProgressJob::dispatch($workspaceId, $month);
     }
 }

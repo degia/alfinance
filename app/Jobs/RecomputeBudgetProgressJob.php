@@ -2,11 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\RefreshesWorkspaceAggregate;
 use App\Services\Budgets\BudgetService;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use App\Services\Cache\CacheContext;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Membangun ulang `budget_progress_cache` untuk satu workspace + bulan.
@@ -25,9 +26,10 @@ use Illuminate\Support\Facades\Log;
  * middleware; workspace datang dari argumen dan semua query di
  * {@see BudgetService} sudah eksplisit `workspace_id`.
  */
-class RecomputeBudgetProgressJob implements ShouldBeUnique, ShouldQueue
+class RecomputeBudgetProgressJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
+    use RefreshesWorkspaceAggregate;
 
     /**
      * Agregasi selesai dalam hitungan detik, jadi kunci dilepas cepat dan
@@ -42,17 +44,11 @@ class RecomputeBudgetProgressJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(BudgetService $budgets): void
     {
-        try {
-            $budgets->recomputeForMonth($this->workspaceId, $this->month);
-        } catch (\Throwable $exception) {
-            // Kegagalan agregat tidak boleh menggagalkan penulisan transaksi:
-            // angka anggaran akan dibangun ulang pada eksekusi berikutnya.
-            Log::error('Gagal membangun ulang progress anggaran.', [
-                'workspace_id' => $this->workspaceId,
-                'month' => $this->month,
-                'exception' => $exception->getMessage(),
-            ]);
-        }
+        $this->refreshAggregate(
+            CacheContext::DashboardBreakdown,
+            fn () => $budgets->recomputeForMonth($this->workspaceId, $this->month),
+            'Gagal membangun ulang progress anggaran.',
+        );
     }
 
     public function uniqueId(): string
