@@ -263,7 +263,7 @@ class ReconciliationController extends Controller
                 'signed_amount' => Money::fromCents($row->balanceDeltaFor($accountId)),
                 'note' => $row->note,
                 'occurred_at' => $row->occurred_at->toDateString(),
-                'is_matched' => (int) $row->reconciliation_id === (int) $reconciliation->id,
+                'is_matched' => $row->reconciliationIdOn($accountId) === (int) $reconciliation->id,
                 'is_transfer' => $row->isTransfer(),
                 'counterparty' => $row->isTransfer()
                     ? ($row->account_id === $accountId

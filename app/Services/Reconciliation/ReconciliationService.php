@@ -34,6 +34,10 @@ use Illuminate\Support\Facades\DB;
  * Menutup sesi mengunci transaksi di dalamnya (`reconciled_at` terisi). Itu
  * yang membuat hasil rekonsiliasi bertahan: tanpa kunci, nominal sebuah
  * transaksi bisa diubah besok dan sesi yang sudah ditutup langsung berbohong.
+ *
+ * Sebuah transfer muncul di rekening koran kedua akunnya, jadi tiap sisinya
+ * dicocokkan sendiri-sendiri. Klaim di satu akun tidak boleh menyembunyikannya
+ * dari akun satunya: selisihnya akan tertutup oleh penyesuaian palsu.
  */
 class ReconciliationService
 {
@@ -48,6 +52,14 @@ class ReconciliationService
      * pengeluaran biasa di donut chart laporan.
      */
     private const ADJUSTMENT_CATEGORY_COLOR = '#7c3aed';
+
+    /**
+     * Kolom penanda untuk tiap sisi sebuah transaksi.
+     */
+    private const SIDES = [
+        ['account' => 'account_id', 'session' => 'reconciliation_id', 'locked_at' => 'reconciled_at'],
+        ['account' => 'transfer_to_account_id', 'session' => 'transfer_reconciliation_id', 'locked_at' => 'transfer_reconciled_at'],
+    ];
 
     public function __construct(
         private readonly TransactionManager $transactions,
@@ -158,16 +170,22 @@ class ReconciliationService
             return 0;
         }
 
-        return $this->candidateQuery($reconciliation)
-            ->whereIn('id', $transactionIds)
-            // Mencentang hanya berlaku untuk baris yang belum diklaim;
-            // melepas hanya untuk baris yang memang milik sesi ini.
-            ->when(
-                $matched,
-                fn (Builder $query) => $query->unclaimed(),
-                fn (Builder $query) => $query->where('reconciliation_id', $reconciliation->id),
-            )
-            ->update(['reconciliation_id' => $matched ? $reconciliation->id : null]);
+        // Mencentang hanya berlaku untuk baris yang belum diklaim; melepas
+        // hanya untuk baris yang memang milik sesi ini.
+        $accountId = (int) $reconciliation->account_id;
+        $from = $matched ? null : (int) $reconciliation->id;
+        $to = $matched ? (int) $reconciliation->id : null;
+        $changed = 0;
+
+        foreach (self::SIDES as $side) {
+            $changed += $this->candidateQuery($reconciliation)
+                ->whereIn('id', $transactionIds)
+                ->where($side['account'], $accountId)
+                ->where($side['session'], $from)
+                ->update([$side['session'] => $to]);
+        }
+
+        return $changed;
     }
 
     /**
@@ -196,7 +214,7 @@ class ReconciliationService
         $matched = 0;
 
         foreach ($rows as $row) {
-            if ((int) $row->reconciliation_id !== (int) $reconciliation->id) {
+            if ($row->reconciliationIdOn($accountId) !== (int) $reconciliation->id) {
                 continue;
             }
 
@@ -306,6 +324,61 @@ class ReconciliationService
     }
 
     /**
+     * Transfer yang seharusnya bisa dicentang di sesi ini tetapi dulu
+     * tersembunyi karena sudah diklaim sesi akun pasangannya.
+     *
+     * @return Collection<int, Transaction>
+     */
+    public function missedTransfers(Reconciliation $reconciliation): Collection
+    {
+        return $this->candidateQuery($reconciliation)
+            ->claimedOnAccount((int) $reconciliation->account_id, null)
+            ->whereNotNull('transfer_to_account_id')
+            // Transfer yang dicatat setelah sesi ditutup tidak pernah terlewat.
+            ->where('created_at', '<=', $reconciliation->completed_at)
+            ->where(fn (Builder $query) => $query
+                ->whereNotNull('reconciled_at')
+                ->orWhereNotNull('transfer_reconciled_at'))
+            ->get();
+    }
+
+    /**
+     * @param  Collection<int, Transaction>  $missed
+     */
+    public function explainsAdjustment(Reconciliation $reconciliation, Collection $missed): bool
+    {
+        $accountId = (int) $reconciliation->account_id;
+        $adjustment = $reconciliation->adjustmentTransaction;
+
+        return $adjustment !== null
+            && $missed->sum(fn (Transaction $row): int => $row->balanceDeltaFor($accountId))
+                === $adjustment->balanceDeltaFor($accountId);
+    }
+
+    /**
+     * Tutup ulang sesi dengan transfer yang terlewat, tanpa penyesuaiannya.
+     *
+     * Saldo menurut bank tidak berubah, jadi sesi-sesi setelahnya tetap sah.
+     *
+     * @param  Collection<int, Transaction>  $missed
+     */
+    public function replaceAdjustmentWithTransfers(Reconciliation $reconciliation, Collection $missed): void
+    {
+        DB::transaction(function () use ($reconciliation, $missed): void {
+            $completedAt = $reconciliation->completed_at;
+            $actorId = $reconciliation->updated_by;
+
+            $this->reopen($reconciliation, $actorId);
+            $this->mark($reconciliation, $missed->modelKeys(), true);
+            // Menolak dengan sendirinya kalau masih ada selisih.
+            $this->complete($reconciliation, actorId: $actorId);
+
+            $reconciliation->completed_at = $completedAt;
+            $reconciliation->save();
+        });
+    }
+
+    /**
      * Batalkan sesi yang masih berjalan.
      *
      * Transaksinya dilepas dulu supaya tidak ada baris yang menunjuk sesi yang
@@ -321,7 +394,7 @@ class ReconciliationService
         );
 
         DB::transaction(function () use ($reconciliation): void {
-            $this->transactionsOf($reconciliation)->update(['reconciliation_id' => null]);
+            $this->updateLines($reconciliation, 'session', null);
 
             $reconciliation->delete();
         });
@@ -390,10 +463,11 @@ class ReconciliationService
 
         $counts = [];
 
-        foreach (['account_id', 'transfer_to_account_id'] as $column) {
+        foreach (self::SIDES as $side) {
+            $column = $side['account'];
             $rows = Transaction::query()
                 ->posted()
-                ->unreconciled()
+                ->whereNull($side['locked_at'])
                 ->whereIn($column, $accountIds)
                 ->selectRaw("{$column} as account_id, COUNT(*) as total")
                 ->groupBy($column)
@@ -472,10 +546,10 @@ class ReconciliationService
             ->posted()
             ->involvingAccount((int) $reconciliation->account_id)
             ->where('occurred_at', '<=', $reconciliation->statement_date->endOfDay())
-            ->where(function (Builder $query) use ($reconciliation): void {
-                $query->whereNull('reconciliation_id')
-                    ->orWhere('reconciliation_id', $reconciliation->id);
-            });
+            ->where(fn (Builder $query) => $query
+                ->claimedOnAccount((int) $reconciliation->account_id, null)
+                ->orWhere(fn (Builder $query) => $query
+                    ->claimedOnAccount((int) $reconciliation->account_id, (int) $reconciliation->id)));
     }
 
     /**
@@ -487,17 +561,33 @@ class ReconciliationService
     {
         return Transaction::query()
             ->where('workspace_id', $reconciliation->workspace_id)
-            ->where('reconciliation_id', $reconciliation->id);
+            ->claimedOnAccount((int) $reconciliation->account_id, (int) $reconciliation->id);
+    }
+
+    /**
+     * Tulis satu penanda pada semua baris sesi ini, di sisi akunnya saja.
+     *
+     * @param  'session'|'locked_at'  $marker
+     */
+    private function updateLines(Reconciliation $reconciliation, string $marker, mixed $value): void
+    {
+        foreach (self::SIDES as $side) {
+            Transaction::query()
+                ->where('workspace_id', $reconciliation->workspace_id)
+                ->where($side['account'], $reconciliation->account_id)
+                ->where($side['session'], $reconciliation->id)
+                ->update([$side[$marker] => $value]);
+        }
     }
 
     private function lockTransactions(Reconciliation $reconciliation): void
     {
-        $this->transactionsOf($reconciliation)->update(['reconciled_at' => now()]);
+        $this->updateLines($reconciliation, 'locked_at', now());
     }
 
     private function unlockTransactions(Reconciliation $reconciliation): void
     {
-        $this->transactionsOf($reconciliation)->update(['reconciled_at' => null]);
+        $this->updateLines($reconciliation, 'locked_at', null);
     }
 
     /**

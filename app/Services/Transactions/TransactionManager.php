@@ -136,6 +136,17 @@ class TransactionManager
         $updated = DB::transaction(function () use ($transaction, $attributes, $actorId, $tagIds, $attachment, $removeAttachment, $adminFee, $adminFeeCategoryId, $debtId, $previousDeltas, &$debtPayment): Transaction {
             $transaction->fill($attributes);
             $transaction->updated_by = $actorId;
+
+            // Centang di sesi berjalan milik akun lama; tanpa dilepas, sesi
+            // akun barunya tidak akan pernah menawarkan transaksi ini.
+            if ($transaction->isDirty('account_id')) {
+                $transaction->reconciliation_id = null;
+            }
+
+            if ($transaction->isDirty('transfer_to_account_id')) {
+                $transaction->transfer_reconciliation_id = null;
+            }
+
             $transaction->save();
 
             if ($tagIds !== null) {

@@ -618,8 +618,11 @@ class TransactionController extends Controller
             // terkunci (tidak bisa diubah/dihapus); `reconciliation_id` tanpa
             // kunci berarti baris sedang dicentang di sesi yang masih berjalan.
             'is_reconciled' => $transaction->isReconciled(),
-            'reconciled_at' => $transaction->reconciled_at?->toDateString(),
-            'reconciliation_id' => $transaction->reconciliation_id,
+            // Transfer yang terkunci di akun tujuan saja menunjuk sesi itu.
+            'reconciled_at' => ($transaction->reconciled_at ?? $transaction->transfer_reconciled_at)?->toDateString(),
+            'reconciliation_id' => $transaction->reconciled_at === null && $transaction->transfer_reconciled_at !== null
+                ? $transaction->transfer_reconciliation_id
+                : ($transaction->reconciliation_id ?? $transaction->transfer_reconciliation_id),
         ];
     }
 

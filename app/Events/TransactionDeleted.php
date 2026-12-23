@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Models\Transaction;
+use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
@@ -11,8 +12,11 @@ use Illuminate\Queue\SerializesModels;
  *
  * Transaksi sudah tidak ada di database, jadi instance pada event hanya
  * dipakai untuk membaca id/workspace/bulan yang perlu di-invalidate.
+ *
+ * Dikirim setelah commit: job hitung ulang yang jalan lebih dulu akan membaca
+ * angka lama kalau transaksi ditulis di dalam DB transaction lain.
  */
-class TransactionDeleted
+class TransactionDeleted implements ShouldDispatchAfterCommit
 {
     use Dispatchable;
     use SerializesModels;

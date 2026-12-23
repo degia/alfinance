@@ -105,7 +105,8 @@ class Reconciliation extends WorkspaceScopedModel
     }
 
     /**
-     * Transaksi yang sudah dicentang sebagai cocok di sesi ini.
+     * Transaksi yang dicentang di sesi ini sebagai akun sumber. Transfer masuk
+     * tidak ikut; daftar lengkapnya ada di `ReconciliationService`.
      *
      * @return HasMany<Transaction, $this>
      */

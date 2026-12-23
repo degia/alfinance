@@ -39,6 +39,10 @@ use Illuminate\Support\Collection;
  * `ReconciliationService`, supaya transaksi tidak bisa menyatakan dirinya
  * sendiri sudah direkonsiliasi lewat form.
  *
+ * Transfer muncul di dua rekening koran, jadi punya dua penanda: pasangan di
+ * atas untuk akun sumber, `transfer_reconciliation_id` dan
+ * `transfer_reconciled_at` untuk akun tujuan.
+ *
  * @property int $id
  * @property int $workspace_id
  * @property int $account_id
@@ -48,12 +52,14 @@ use Illuminate\Support\Collection;
  * @property int|null $recurring_rule_id
  * @property int|null $bill_debt_id utang yang ditagih; terisi hanya selama menunggu konfirmasi
  * @property int|null $reconciliation_id
+ * @property int|null $transfer_reconciliation_id
  * @property TransactionType $type
  * @property string $amount
  * @property string|null $note
  * @property CarbonImmutable $occurred_at
  * @property TransactionStatus $status
  * @property CarbonImmutable|null $reconciled_at
+ * @property CarbonImmutable|null $transfer_reconciled_at
  * @property int|null $created_by
  * @property int|null $updated_by
  * @property CarbonImmutable $created_at
@@ -87,6 +93,7 @@ class Transaction extends WorkspaceScopedModel
             'amount' => 'decimal:2',
             'occurred_at' => 'datetime',
             'reconciled_at' => 'datetime',
+            'transfer_reconciled_at' => 'datetime',
             'account_id' => 'integer',
             'transfer_to_account_id' => 'integer',
             'category_id' => 'integer',
@@ -94,6 +101,7 @@ class Transaction extends WorkspaceScopedModel
             'recurring_rule_id' => 'integer',
             'bill_debt_id' => 'integer',
             'reconciliation_id' => 'integer',
+            'transfer_reconciliation_id' => 'integer',
             'created_by' => 'integer',
             'updated_by' => 'integer',
         ];
@@ -217,7 +225,7 @@ class Transaction extends WorkspaceScopedModel
     }
 
     /**
-     * Sesi rekonsiliasi yang mencocokkan transaksi ini, kalau ada.
+     * Sesi rekonsiliasi akun sumber yang mencocokkan transaksi ini, kalau ada.
      *
      * Terisi sejak user mencentangnya di lembar kerja — belum berarti
      * terkunci. Kuncinya ada di `reconciled_at`, lihat {@see isReconciled()}.
@@ -335,14 +343,17 @@ class Transaction extends WorkspaceScopedModel
     }
 
     /**
-     * Transaksi yang sudah dikunci oleh sesi rekonsiliasi yang selesai.
+     * Transaksi yang sudah dikunci sesi rekonsiliasi yang selesai, di akun
+     * sumber maupun tujuannya — sama dengan {@see isReconciled()}.
      *
      * @param  Builder<$this>  $query
      * @return Builder<$this>
      */
     public function scopeReconciled(Builder $query): Builder
     {
-        return $query->whereNotNull('reconciled_at');
+        return $query->where(fn (Builder $query) => $query
+            ->whereNotNull('reconciled_at')
+            ->orWhereNotNull('transfer_reconciled_at'));
     }
 
     /**
@@ -353,23 +364,29 @@ class Transaction extends WorkspaceScopedModel
      */
     public function scopeUnreconciled(Builder $query): Builder
     {
-        return $query->whereNull('reconciled_at');
+        return $query->whereNull('reconciled_at')->whereNull('transfer_reconciled_at');
     }
 
     /**
-     * Transaksi yang belum diklaim sesi mana pun — kandidat untuk lembar
-     * kerja rekonsiliasi berikutnya.
+     * Transaksi sebuah akun menurut sesi yang mengklaim sisi akun itu; null
+     * berarti belum diklaim sesi mana pun.
      *
      * Berbeda dengan {@see scopeUnreconciled()}: transaksi yang sedang
-     * dicentang di sesi berjalan sudah punya `reconciliation_id` walaupun
-     * `reconciled_at`-nya masih kosong, dan tidak boleh ikut diklaim sesi lain.
+     * dicentang di sesi berjalan sudah diklaim walaupun belum terkunci, dan
+     * tidak boleh ikut diklaim sesi lain.
      *
      * @param  Builder<$this>  $query
      * @return Builder<$this>
      */
-    public function scopeUnclaimed(Builder $query): Builder
+    public function scopeClaimedOnAccount(Builder $query, int $accountId, ?int $reconciliationId): Builder
     {
-        return $query->whereNull('reconciliation_id');
+        return $query->where(fn (Builder $query) => $query
+            ->where(fn (Builder $query) => $query
+                ->where('account_id', $accountId)
+                ->where('reconciliation_id', $reconciliationId))
+            ->orWhere(fn (Builder $query) => $query
+                ->where('transfer_to_account_id', $accountId)
+                ->where('transfer_reconciliation_id', $reconciliationId)));
     }
 
     /**
@@ -457,7 +474,17 @@ class Transaction extends WorkspaceScopedModel
      */
     public function isReconciled(): bool
     {
-        return $this->reconciled_at !== null;
+        return $this->reconciled_at !== null || $this->transfer_reconciled_at !== null;
+    }
+
+    /**
+     * Sesi yang mengklaim transaksi ini dari sudut pandang satu akun.
+     */
+    public function reconciliationIdOn(int $accountId): ?int
+    {
+        return (int) $this->account_id === $accountId
+            ? $this->reconciliation_id
+            : $this->transfer_reconciliation_id;
     }
 
     /**

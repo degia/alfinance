@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Models\Transaction;
+use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
@@ -14,8 +15,11 @@ use Illuminate\Queue\SerializesModels;
  * Listener penginvalidasi cache baru dibuat di Fase 6; event ini sengaja
  * dikirim sekarang supaya write path Fase 3 sudah final dan tidak perlu
  * diubah saat listener ditambahkan nanti.
+ *
+ * Dikirim setelah commit: job hitung ulang yang jalan lebih dulu akan membaca
+ * angka lama kalau transaksi ditulis di dalam DB transaction lain.
  */
-class TransactionSaved
+class TransactionSaved implements ShouldDispatchAfterCommit
 {
     use Dispatchable;
     use SerializesModels;

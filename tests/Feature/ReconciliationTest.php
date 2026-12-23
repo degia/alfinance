@@ -534,6 +534,104 @@ class ReconciliationTest extends TestCase
      * `WorkspaceScope` sengaja mengembalikan nol baris (fail-closed). Assertion
      * yang membaca transaksi langsung dari DB harus memakai `allWorkspaces()`.
      */
+    public function test_a_transfer_is_reconciled_separately_on_both_accounts(): void
+    {
+        $user = $this->signedIn();
+        $workspace = $user->workspaces()->sole();
+        $source = Account::factory()->forWorkspace($workspace)->bank('Danamon', '1000000.00')->create();
+        $target = Account::factory()->forWorkspace($workspace)->bank('BCA', '0.00')->create();
+        $transfer = Transaction::factory()->from($source)->transfer($target, '200000.00')->on('2026-01-10')->create();
+
+        $onSource = $this->completeSessionFor($source, '2026-01-31', '800000.00', [$transfer->id]);
+        $this->assertTrue($onSource->isCompleted());
+
+        // Masih terhitung dan tetap ditawarkan di akun tujuannya.
+        $this->get(route('reconciliations.index'))
+            ->assertInertia(fn ($page) => $page
+                ->where('accounts.0.name', 'BCA')
+                ->where('accounts.0.unreconciled_count', 1)
+                ->where('accounts.1.unreconciled_count', 0));
+
+        $onTarget = $this->completeSessionFor($target, '2026-01-31', '200000.00', [$transfer->id]);
+        $this->assertTrue($onTarget->isCompleted());
+        $this->assertNull($onTarget->adjustment_transaction_id);
+        $this->get(route('reconciliations.show', $onTarget))
+            ->assertInertia(fn ($page) => $page->has('rows', 1)->where('rows.0.is_matched', true));
+
+        $transfer->refresh();
+        $this->assertSame($onSource->id, $transfer->reconciliation_id);
+        $this->assertSame($onTarget->id, $transfer->transfer_reconciliation_id);
+
+        // Membuka satu sesi tidak melepas sisi satunya, jadi tetap terkunci.
+        $this->post(route('reconciliations.reopen', $onSource));
+        $transfer->refresh();
+        $this->assertNull($transfer->reconciled_at);
+        $this->assertNotNull($transfer->transfer_reconciled_at);
+        $this->assertTrue($transfer->isReconciled());
+
+        $this->delete(route('reconciliations.destroy', $onSource));
+        $transfer->refresh();
+        $this->assertNull($transfer->reconciliation_id);
+        $this->assertSame($onTarget->id, $transfer->transfer_reconciliation_id);
+    }
+
+    public function test_false_adjustments_from_hidden_transfers_are_repaired(): void
+    {
+        [$target, $session, $transfer] = $this->falseAdjustment('200000.00');
+        $adjustmentId = $session->adjustment_transaction_id;
+
+        $this->assertSame('400000.00', $target->fresh()->cached_balance);
+
+        // Tanpa --apply tidak ada yang berubah.
+        $this->artisan('reconciliations:repair-transfers')->assertSuccessful();
+        $this->assertSame('400000.00', $target->fresh()->cached_balance);
+
+        $this->artisan('reconciliations:repair-transfers', ['--apply' => true])->assertSuccessful();
+
+        $repaired = Reconciliation::allWorkspaces()->findOrFail($session->id);
+        $this->assertSame('200000.00', $target->fresh()->cached_balance);
+        $this->assertTrue($repaired->isCompleted());
+        $this->assertNull($repaired->adjustment_transaction_id);
+        $this->assertSame('200000.00', $repaired->cleared_total);
+        $this->assertNull($this->findTransaction($adjustmentId));
+        $this->assertSame($session->id, $this->findTransaction($transfer->id)?->transfer_reconciliation_id);
+
+        // Aman dijalankan ulang.
+        $this->artisan('reconciliations:repair-transfers', ['--apply' => true])->assertSuccessful();
+        $this->assertSame('200000.00', $target->fresh()->cached_balance);
+    }
+
+    public function test_adjustments_not_fully_explained_by_transfers_are_left_alone(): void
+    {
+        [$target, $session] = $this->falseAdjustment('250000.00');
+
+        $this->artisan('reconciliations:repair-transfers', ['--apply' => true])->assertSuccessful();
+
+        $this->assertNotNull(Reconciliation::allWorkspaces()->findOrFail($session->id)->adjustment_transaction_id);
+        $this->assertSame('450000.00', $target->fresh()->cached_balance);
+    }
+
+    /**
+     * Keadaan yang ditinggalkan bug lama: transfer 200.000 sudah terkunci di
+     * akun sumber, lalu sesi akun tujuan ditutup dengan penyesuaian.
+     *
+     * @return array{0: Account, 1: Reconciliation, 2: Transaction}
+     */
+    private function falseAdjustment(string $statementBalance): array
+    {
+        $workspace = $this->signedIn()->workspaces()->sole();
+        $source = Account::factory()->forWorkspace($workspace)->bank('Danamon', '1000000.00')->create();
+        $target = Account::factory()->forWorkspace($workspace)->bank('BCA', '0.00')->create();
+        $transfer = Transaction::factory()->from($source)->transfer($target, '200000.00')->on('2026-01-10')->create();
+        $target->applyBalanceDelta('200000.00');
+        $this->completeSessionFor($source, '2026-01-31', '800000.00', [$transfer->id]);
+
+        $session = Reconciliation::factory()->forAccount($target)->statement('2026-01-31', $statementBalance)->create();
+        $this->post(route('reconciliations.complete', $session), ['create_adjustment' => true]);
+
+        return [$target, $session->fresh(), $transfer];
+    }
+
     private function findTransaction(?int $id): ?Transaction
     {
         return $id === null ? null : Transaction::allWorkspaces()->find($id);
