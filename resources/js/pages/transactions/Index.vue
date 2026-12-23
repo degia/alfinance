@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { toast } from 'vue-sonner';
 import {
     ArrowLeftRight,
     Check,
@@ -36,6 +37,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { firstError } from '@/lib/errors';
 import { formatCurrency, formatDate, formatSignedCurrency } from '@/lib/format';
 import { staggerStyle } from '@/lib/motion';
 import {
@@ -239,7 +241,11 @@ function confirmPending(transaction: TransactionListItem): void {
     router.post(
         confirmRoute(transaction.id).url,
         {},
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            // Tagihan iuran bisa ditolak server, mis. utangnya sudah lunas.
+            onError: (errors) => toast.error(firstError(errors)),
+        },
     );
 }
 
@@ -836,7 +842,11 @@ function typeIcon(type: TransactionType) {
                                             variant="outline"
                                             class="text-2xs"
                                         >
-                                            Bayar utang
+                                            {{
+                                                transaction.is_debt_bill
+                                                    ? 'Iuran utang'
+                                                    : 'Bayar utang'
+                                            }}
                                         </Badge>
                                         <Badge
                                             v-if="transaction.is_pending"

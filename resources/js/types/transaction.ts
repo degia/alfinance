@@ -104,6 +104,8 @@ export type TransactionListItem = {
     debt: { id: number; counterparty: string } | null;
     /** Baris ini adalah pembayaran utang, bukan pengeluaran biasa. */
     is_debt_payment: boolean;
+    /** Tagihan iuran utang yang masih menunggu konfirmasi. */
+    is_debt_bill: boolean;
     /**
      * Baris ini terkunci oleh sesi rekonsiliasi yang sudah selesai: nominal,
      * tanggal, dan akunnya tidak bisa diubah sampai sesinya dibuka kembali.

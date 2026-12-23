@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AccountImageController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CategoryController;
@@ -116,6 +117,13 @@ Route::middleware(['auth', 'verified', 'workspace.selected'])->group(function ()
     Route::put('accounts/{account}', [AccountController::class, 'update'])->name('accounts.update');
     Route::post('accounts/{account}/archive', [AccountController::class, 'archive'])->name('accounts.archive');
     Route::post('accounts/{account}/restore', [AccountController::class, 'restore'])->name('accounts.restore');
+    Route::get('accounts/{account}/images/{kind}', [AccountImageController::class, 'show'])
+        ->whereIn('kind', ['logo', 'background'])
+        ->name('accounts.images.show');
+    // Dibatasi karena server ini yang membuka situs yang ditempel user.
+    Route::post('accounts/fetch-logo', [AccountImageController::class, 'fetchLogo'])
+        ->middleware('throttle:20,1')
+        ->name('accounts.fetch-logo');
 
     Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
     Route::post('categories', [CategoryController::class, 'store'])->name('categories.store');

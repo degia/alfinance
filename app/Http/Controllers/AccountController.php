@@ -6,6 +6,7 @@ use App\Events\AccountUpdated;
 use App\Http\Controllers\Concerns\AuthorizesWorkspaceData;
 use App\Http\Requests\AccountRequest;
 use App\Models\Account;
+use App\Services\Accounts\AccountImageStore;
 use App\Services\Reconciliation\ReconciliationService;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,7 @@ class AccountController extends Controller
 
     public function __construct(
         private readonly ReconciliationService $reconciliations,
+        private readonly AccountImageStore $images,
     ) {}
 
     /**
@@ -68,6 +70,7 @@ class AccountController extends Controller
         $account = new Account($attributes);
         $account->cached_balance = $attributes['initial_balance'];
         $account->save();
+        $this->saveImages($request, $account);
 
         AccountUpdated::dispatch($account, 'created', $request->user()?->id);
 
@@ -95,6 +98,7 @@ class AccountController extends Controller
             );
         }
         $account->fill($attributes)->save();
+        $this->saveImages($request, $account);
 
         AccountUpdated::dispatch($account, 'updated', $request->user()?->id);
 
@@ -142,6 +146,13 @@ class AccountController extends Controller
         return to_route('accounts.index');
     }
 
+    private function saveImages(AccountRequest $request, Account $account): void
+    {
+        foreach ($request->imageChanges() as $kind => $file) {
+            $this->images->replace($account, $kind, $file);
+        }
+    }
+
     /**
      * Bentuk payload untuk Inertia. Nilai uang dikirim sebagai string desimal
      * agar presisi DECIMAL(15,2) tidak hilang di sisi JavaScript.
@@ -167,6 +178,10 @@ class AccountController extends Controller
             'next_billing_date' => $account->nextBillingDate()?->toDateString(),
             'next_due_date' => $account->nextDueDate()?->toDateString(),
             'notes' => $account->notes,
+            'card_design' => $account->card_design?->value,
+            'card_color' => $account->card_color?->value,
+            'logo_url' => $this->images->url($account, 'logo'),
+            'background_url' => $this->images->url($account, 'background'),
             'archived_at' => $account->archived_at?->toDateString(),
             'is_archived' => $account->isArchived(),
         ];

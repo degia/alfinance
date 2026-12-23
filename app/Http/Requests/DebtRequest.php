@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\DebtDirection;
+use App\Enums\DebtMethod;
 use App\Enums\DebtStatus;
 use App\Enums\TransactionType;
 use App\Models\Workspace;
@@ -31,19 +32,24 @@ class DebtRequest extends FormRequest
     public function rules(): array
     {
         $workspaceId = $this->workspaceId();
+        $requiredForTenor = Rule::requiredIf($this->debtMethod() === DebtMethod::Tenor);
 
         return [
+            'method' => ['nullable', Rule::in(DebtMethod::values())],
             'direction' => ['required', Rule::in(DebtDirection::values())],
             'counterparty' => ['required', 'string', 'max:120'],
             'principal' => ['required', 'decimal:0,2', 'min:0.01', 'max:9999999999999.99'],
             'interest_rate' => ['nullable', 'decimal:0,2', 'min:0', 'max:999.99'],
             'start_date' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:start_date'],
-            'term_count' => ['nullable', 'integer', 'min:1', 'max:600'],
+            'term_count' => [$requiredForTenor, 'nullable', 'integer', 'min:1', 'max:600'],
+            'bill_day' => [$requiredForTenor, 'nullable', 'integer', 'min:1', 'max:31'],
             'installment_amount' => ['nullable', 'decimal:0,2', 'min:0.01', 'max:9999999999999.99'],
             'include_in_net_worth' => ['nullable', 'boolean'],
             'note' => ['nullable', 'string', 'max:500'],
+            // Tagihan iuran adalah transaksi, dan transaksi wajib punya akun.
             'account_id' => [
+                $requiredForTenor,
                 'nullable',
                 Rule::exists('accounts', 'id')->where('workspace_id', $workspaceId),
             ],
@@ -64,6 +70,13 @@ class DebtRequest extends FormRequest
         return [
             'direction.required' => __('Tipe utang wajib dipilih.'),
             'direction.in' => __('Tipe utang tidak dikenal.'),
+            'method.in' => __('Metode utang tidak dikenal.'),
+            'term_count.required' => __('Jumlah cicilan wajib diisi untuk Metode Tenor.'),
+            'bill_day.required' => __('Tanggal iuran wajib diisi untuk Metode Tenor.'),
+            'bill_day.integer' => __('Tanggal iuran harus antara 1 dan 31.'),
+            'bill_day.min' => __('Tanggal iuran harus antara 1 dan 31.'),
+            'bill_day.max' => __('Tanggal iuran harus antara 1 dan 31.'),
+            'account_id.required' => __('Akun pembayaran wajib dipilih untuk Metode Tenor.'),
             'counterparty.required' => __('Nama pihak (pemberi/peminjam) wajib diisi.'),
             'principal.required' => __('Pokok wajib diisi.'),
             'principal.min' => __('Pokok harus lebih besar dari nol.'),
@@ -83,6 +96,7 @@ class DebtRequest extends FormRequest
     {
         return [
             'direction' => __('tipe utang'),
+            'method' => __('metode utang'),
             'counterparty' => __('pihak'),
             'principal' => __('pokok'),
             'interest_rate' => __('suku bunga'),
@@ -90,6 +104,7 @@ class DebtRequest extends FormRequest
             'due_date' => __('jatuh tempo'),
             'term_count' => __('jumlah cicilan'),
             'installment_amount' => __('angsuran per bulan'),
+            'bill_day' => __('tanggal iuran'),
             'account_id' => __('akun pembayaran'),
             'include_in_net_worth' => __('masukkan ke net worth'),
         ];
@@ -101,15 +116,21 @@ class DebtRequest extends FormRequest
     public function debtAttributes(): array
     {
         $direction = $this->direction() ?? DebtDirection::Payable;
+        $method = $this->debtMethod();
+        $isTenor = $method === DebtMethod::Tenor;
 
         return [
             'direction' => $direction,
+            'method' => $method,
             'counterparty' => (string) $this->validated('counterparty'),
             'principal' => (string) $this->validated('principal'),
             'interest_rate' => $this->filled('interest_rate') ? (string) $this->validated('interest_rate') : null,
             'start_date' => $this->filled('start_date') ? (string) $this->validated('start_date') : null,
             'due_date' => $this->filled('due_date') ? (string) $this->validated('due_date') : null,
-            'term_count' => $this->filled('term_count') ? (int) $this->validated('term_count') : null,
+            // Bebas tenor tidak punya jumlah cicilan maupun tanggal iuran;
+            // sisa isian form sebelum metodenya diganti tidak ikut tersimpan.
+            'term_count' => $isTenor ? (int) $this->validated('term_count') : null,
+            'bill_day' => $isTenor ? (int) $this->validated('bill_day') : null,
             'installment_amount' => $this->filled('installment_amount') ? (string) $this->validated('installment_amount') : null,
             // Piutang selalu dihitung sebagai aset — opt-in hanya bermakna
             // untuk utang yang menaikkan kewajiban.
@@ -129,6 +150,16 @@ class DebtRequest extends FormRequest
         $value = $this->input('direction');
 
         return is_string($value) ? DebtDirection::tryFrom($value) : null;
+    }
+
+    /**
+     * Metode cicilan; bebas tenor kalau tidak dikirim.
+     */
+    public function debtMethod(): DebtMethod
+    {
+        $value = $this->input('method');
+
+        return (is_string($value) ? DebtMethod::tryFrom($value) : null) ?? DebtMethod::Flexible;
     }
 
     public function directionDefaultsToPayable(): bool

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import type { InertiaForm } from '@inertiajs/vue3';
 import { Save } from '@lucide/vue';
@@ -19,6 +19,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { emptyDebtForm } from '@/lib/debt';
 import { formatCurrency } from '@/lib/format';
+import { NONE, fromSelect, toSelect } from '@/lib/select';
 import type { Debt, DebtFormData, DebtFormOptions } from '@/types';
 
 const props = defineProps<{
@@ -36,6 +37,7 @@ const initial = (): DebtFormData =>
         ? empty()
         : {
               direction: props.debt.direction,
+              method: props.debt.method,
               counterparty: props.debt.counterparty,
               principal: props.debt.principal,
               interest_rate: props.debt.interest_rate ?? '',
@@ -46,6 +48,10 @@ const initial = (): DebtFormData =>
                       ? ''
                       : String(props.debt.term_count),
               installment_amount: props.debt.installment_amount ?? '',
+              bill_day:
+                  props.debt.bill_day === null
+                      ? ''
+                      : String(props.debt.bill_day),
               include_in_net_worth: props.debt.include_in_net_worth,
               note: props.debt.note ?? '',
               account_id:
@@ -62,12 +68,18 @@ const form = useForm<DebtFormData>(initial());
  */
 const isPayable = computed(() => form.direction !== 'receivable');
 
+const isTenor = computed(() => form.method === 'tenor');
+
 /**
  * Saran angsuran = pokok ÷ jumlah cicilan, sama dengan aturan
  * `Debt::installmentAmount()` di backend. Sisa pembulatan diabaikan karena angka
  * ini cuma saran; user tetap boleh mengetik nominal sendiri.
  */
 const suggestedInstallment = computed(() => {
+    if (!isTenor.value) {
+        return '';
+    }
+
     const principal = Number.parseFloat(form.principal);
     const terms = Number.parseInt(form.term_count, 10);
 
@@ -82,12 +94,33 @@ const suggestedInstallment = computed(() => {
     return (principal / terms).toFixed(2);
 });
 
-// Auto-fill hanya saat kolom masih kosong, jadi nominal yang diketik manual
-// tidak ikut tertimpa saat pokok atau tenor berubah.
+/** Nominal terakhir yang diisi otomatis, bukan diketik user. */
+const autoFilledInstallment = ref(suggestedInstallment.value);
+
+// Nominal otomatis ikut berubah saat pokok atau tenor diketik; nominal yang
+// diketik manual tidak pernah tertimpa.
 watch(suggestedInstallment, (suggestion) => {
-    if (suggestion !== '' && form.installment_amount === '') {
+    const amountIsStillOurs =
+        form.installment_amount === '' ||
+        form.installment_amount === autoFilledInstallment.value;
+
+    if (suggestion !== '' && amountIsStillOurs) {
         form.installment_amount = suggestion;
+        autoFilledInstallment.value = suggestion;
     }
+});
+
+/**
+ * Total semua iuran kalau melebihi pokok — biasanya karena angsurannya sudah
+ * termasuk bunga. Sisa utang dihitung dari pokok, jadi tanpa penyesuaian
+ * tagihannya berhenti sebelum tenor selesai. Selisih pembulatan diabaikan.
+ */
+const totalAbovePrincipal = computed(() => {
+    const principal = Number.parseFloat(form.principal);
+    const terms = Number.parseInt(form.term_count, 10);
+    const total = Number.parseFloat(form.installment_amount) * terms;
+
+    return isTenor.value && total - principal > terms ? total : null;
 });
 
 function submit(): void {
@@ -135,6 +168,36 @@ function submit(): void {
                     </div>
                 </div>
 
+                <div class="grid gap-2">
+                    <Label for="debt-method">Metode utang</Label>
+                    <Select v-model="form.method">
+                        <SelectTrigger
+                            id="debt-method"
+                            class="w-full"
+                            :aria-invalid="Boolean(form.errors.method)"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="method in props.options.methods"
+                                :key="method.value"
+                                :value="method.value"
+                            >
+                                {{ method.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <p class="text-xs text-muted-foreground">
+                        {{
+                            isTenor
+                                ? 'Iuran ditagih otomatis tiap bulan dan menunggu konfirmasi Anda.'
+                                : 'Bayar kapan saja dengan nominal bebas, tanpa tagihan otomatis.'
+                        }}
+                    </p>
+                    <InputError :message="form.errors.method" />
+                </div>
+
                 <div class="grid gap-4 md:grid-cols-2">
                     <div class="grid gap-2">
                         <Label for="debt-principal">Pokok (Rp)</Label>
@@ -177,7 +240,9 @@ function submit(): void {
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="debt-due">Jatuh tempo</Label>
+                        <Label for="debt-due">{{
+                            isTenor ? 'Jatuh tempo akhir' : 'Jatuh tempo'
+                        }}</Label>
                         <Input
                             id="debt-due"
                             v-model="form.due_date"
@@ -185,29 +250,57 @@ function submit(): void {
                             class="shadow-neu-inset"
                             :aria-invalid="Boolean(form.errors.due_date)"
                         />
+                        <p v-if="isTenor" class="text-xs text-muted-foreground">
+                            Kosongkan untuk mengikuti tanggal iuran terakhir.
+                        </p>
                         <InputError :message="form.errors.due_date" />
                     </div>
 
-                    <div class="grid gap-2">
+                    <div v-if="isTenor" class="grid content-start gap-2">
                         <Label for="debt-terms">Jumlah cicilan</Label>
                         <Input
                             id="debt-terms"
                             v-model="form.term_count"
                             inputmode="numeric"
-                            placeholder="Kosongkan kalau bebas"
+                            required
+                            placeholder="Contoh: 12"
                             class="shadow-neu-inset"
                             :aria-invalid="Boolean(form.errors.term_count)"
                         />
                         <InputError :message="form.errors.term_count" />
                     </div>
 
-                    <div class="grid gap-2">
+                    <div v-if="isTenor" class="grid content-start gap-2">
+                        <Label for="debt-bill-day">Tanggal iuran</Label>
+                        <Input
+                            id="debt-bill-day"
+                            v-model="form.bill_day"
+                            type="number"
+                            min="1"
+                            max="31"
+                            required
+                            placeholder="1–31"
+                            class="shadow-neu-inset"
+                            :aria-invalid="Boolean(form.errors.bill_day)"
+                        />
+                        <p class="text-xs text-muted-foreground">
+                            Setiap bulan di tanggal ini. Bulan yang lebih pendek
+                            memakai hari terakhirnya.
+                        </p>
+                        <InputError :message="form.errors.bill_day" />
+                    </div>
+
+                    <div class="grid content-start gap-2">
                         <Label for="debt-installment">Angsuran per bulan</Label>
                         <Input
                             id="debt-installment"
                             v-model="form.installment_amount"
                             inputmode="decimal"
-                            placeholder="Otomatis dari pokok ÷ tenor"
+                            :placeholder="
+                                isTenor
+                                    ? 'Otomatis dari pokok ÷ tenor'
+                                    : 'Opsional'
+                            "
                             class="shadow-neu-inset"
                             :aria-invalid="
                                 Boolean(form.errors.installment_amount)
@@ -223,18 +316,34 @@ function submit(): void {
                             Saran {{ formatCurrency(suggestedInstallment) }}
                             per bulan
                         </p>
+                        <p
+                            v-if="totalAbovePrincipal !== null"
+                            class="text-xs text-muted-foreground"
+                        >
+                            Total iuran
+                            {{ formatCurrency(totalAbovePrincipal.toFixed(2)) }}
+                            lebih besar dari pokok. Kalau sudah termasuk bunga,
+                            isi Pokok dengan total yang harus dibayar.
+                        </p>
                     </div>
                 </div>
 
                 <div class="grid gap-4 md:grid-cols-2">
                     <div class="grid gap-2">
                         <Label for="debt-account">Akun pembayaran</Label>
-                        <Select v-model="form.account_id">
+                        <Select
+                            :model-value="toSelect(form.account_id)"
+                            @update:model-value="
+                                form.account_id = fromSelect($event)
+                            "
+                        >
                             <SelectTrigger id="debt-account" class="w-full">
                                 <SelectValue placeholder="Pilih akun" />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="">Tanpa akun</SelectItem>
+                                <SelectItem v-if="!isTenor" :value="NONE"
+                                    >Tanpa akun</SelectItem
+                                >
                                 <SelectItem
                                     v-for="account in props.options.accounts"
                                     :key="account.id"

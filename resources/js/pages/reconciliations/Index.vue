@@ -72,6 +72,17 @@ const totalUnreconciled = computed(() =>
     ),
 );
 
+/** Kolom aksi hanya ada selama ada sesi yang bisa dilanjutkan. */
+const hasRunningSession = computed(() =>
+    props.accounts.some((account) => account.in_progress_id !== null),
+);
+
+function lastReconciled(account: ReconciliationAccount): string {
+    return account.last_reconciled_at
+        ? formatDate(account.last_reconciled_at)
+        : 'Belum pernah';
+}
+
 function startSession(): void {
     form.post(store().url, {
         preserveScroll: true,
@@ -241,99 +252,152 @@ function startSession(): void {
                 merekonsiliasi.
             </div>
 
-            <div
-                class="motion-stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3"
-            >
-                <Card
-                    v-for="account in accounts"
-                    :key="account.id"
-                    class="motion-lift rounded-2xl border-0 shadow-neu-flat"
-                >
-                    <CardContent class="flex flex-col gap-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="flex min-w-0 items-center gap-3">
-                                <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
+            <Card v-else class="rounded-2xl border-0 py-0 shadow-neu-flat">
+                <CardContent class="overflow-x-auto p-0">
+                    <!-- Di layar HP kolom lainnya pindah ke bawah nama
+                         dan saldo supaya tabel tidak perlu digeser. -->
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr
+                                class="border-b text-left text-xs text-muted-foreground"
+                            >
+                                <th class="px-4 py-3 font-medium">Akun</th>
+                                <th class="px-4 py-3 text-right font-medium">
+                                    Saldo tercatat
+                                </th>
+                                <th
+                                    class="hidden px-4 py-3 font-medium md:table-cell"
                                 >
-                                    <AccountIcon :icon="account.type_icon" />
-                                </span>
-                                <div class="min-w-0">
-                                    <p class="truncate font-medium">
-                                        {{ account.name }}
-                                    </p>
-                                    <p class="text-xs text-muted-foreground">
-                                        {{ account.type_label }}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <Badge
-                                v-if="account.in_progress_id"
-                                variant="outline"
-                                class="shrink-0 text-2xs"
-                            >
-                                Berjalan
-                            </Badge>
-                        </div>
-
-                        <div>
-                            <p class="text-xs text-muted-foreground">
-                                Saldo tercatat
-                            </p>
-                            <p
-                                class="text-xl font-semibold tabular-nums"
-                                :class="
-                                    Number(account.cached_balance) < 0
-                                        ? 'text-expense'
-                                        : 'text-foreground'
-                                "
-                            >
-                                <AnimatedNumber
-                                    :value="account.cached_balance"
-                                />
-                            </p>
-                        </div>
-
-                        <dl class="grid grid-cols-2 gap-2 text-xs">
-                            <div>
-                                <dt class="text-muted-foreground">
                                     Terakhir cocok
-                                </dt>
-                                <dd>
-                                    {{
-                                        account.last_reconciled_at
-                                            ? formatDate(
-                                                  account.last_reconciled_at,
-                                              )
-                                            : 'Belum pernah'
-                                    }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt class="text-muted-foreground">
+                                </th>
+                                <th
+                                    class="hidden px-4 py-3 text-right font-medium md:table-cell"
+                                >
                                     Belum dicocokkan
-                                </dt>
-                                <dd class="tabular-nums">
-                                    {{ account.unreconciled_count }} transaksi
-                                </dd>
-                            </div>
-                        </dl>
-
-                        <div class="flex justify-end">
-                            <Button
-                                v-if="account.in_progress_id"
-                                :as-child="true"
-                                size="sm"
+                                </th>
+                                <th
+                                    v-if="hasRunningSession"
+                                    class="hidden px-4 py-3 text-right font-medium md:table-cell"
+                                >
+                                    Aksi
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody class="motion-stagger">
+                            <tr
+                                v-for="(account, index) in accounts"
+                                :key="account.id"
+                                class="border-b last:border-0"
+                                :style="staggerStyle(index)"
                             >
-                                <Link :href="show(account.in_progress_id).url">
-                                    Lanjutkan
-                                    <ArrowRight class="size-4" />
-                                </Link>
-                            </Button>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
+                                <td class="px-4 py-3">
+                                    <div class="flex items-center gap-3">
+                                        <AccountIcon
+                                            :icon="account.type_icon"
+                                            class="size-4 shrink-0 text-primary"
+                                        />
+                                        <div class="min-w-0">
+                                            <p
+                                                class="font-medium wrap-anywhere"
+                                            >
+                                                {{ account.name }}
+                                            </p>
+                                            <p
+                                                class="text-xs text-muted-foreground"
+                                            >
+                                                {{ account.type_label }}
+                                            </p>
+                                            <p
+                                                class="text-xs text-muted-foreground md:hidden"
+                                            >
+                                                Cocok:
+                                                {{ lastReconciled(account) }}
+                                            </p>
+                                            <Button
+                                                v-if="account.in_progress_id"
+                                                :as-child="true"
+                                                size="sm"
+                                                class="mt-2 md:hidden"
+                                            >
+                                                <Link
+                                                    :href="
+                                                        show(
+                                                            account.in_progress_id,
+                                                        ).url
+                                                    "
+                                                >
+                                                    Lanjutkan
+                                                    <ArrowRight
+                                                        class="size-4"
+                                                    />
+                                                </Link>
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td
+                                    class="px-4 py-3 text-right whitespace-nowrap tabular-nums"
+                                >
+                                    <AnimatedNumber
+                                        class="font-medium"
+                                        :class="
+                                            Number(account.cached_balance) < 0
+                                                ? 'text-expense'
+                                                : 'text-foreground'
+                                        "
+                                        :value="account.cached_balance"
+                                    />
+                                    <p
+                                        class="text-xs text-muted-foreground md:hidden"
+                                    >
+                                        {{ account.unreconciled_count }} belum
+                                        cocok
+                                    </p>
+                                </td>
+                                <td
+                                    class="hidden px-4 py-3 whitespace-nowrap tabular-nums md:table-cell"
+                                    :class="
+                                        account.last_reconciled_at
+                                            ? ''
+                                            : 'text-muted-foreground'
+                                    "
+                                >
+                                    {{ lastReconciled(account) }}
+                                </td>
+                                <td
+                                    class="hidden px-4 py-3 text-right whitespace-nowrap tabular-nums md:table-cell"
+                                    :class="
+                                        account.unreconciled_count > 0
+                                            ? ''
+                                            : 'text-muted-foreground'
+                                    "
+                                >
+                                    {{ account.unreconciled_count }} transaksi
+                                </td>
+                                <td
+                                    v-if="hasRunningSession"
+                                    class="hidden px-4 py-3 text-right whitespace-nowrap md:table-cell"
+                                >
+                                    <Button
+                                        v-if="account.in_progress_id"
+                                        :as-child="true"
+                                        size="sm"
+                                    >
+                                        <Link
+                                            :href="
+                                                show(account.in_progress_id).url
+                                            "
+                                        >
+                                            Lanjutkan
+                                            <ArrowRight class="size-4" />
+                                        </Link>
+                                    </Button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </CardContent>
+            </Card>
         </div>
 
         <div>

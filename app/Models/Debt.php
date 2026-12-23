@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DebtDirection;
+use App\Enums\DebtMethod;
 use App\Enums\DebtStatus;
 use App\Services\Debt\DebtService;
 use App\Support\Money;
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $workspace_id
  * @property int|null $account_id
  * @property DebtDirection $direction
+ * @property DebtMethod $method
  * @property string $counterparty
  * @property string $principal
  * @property string $remaining
@@ -37,6 +39,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $due_date
  * @property int|null $term_count
  * @property string|null $installment_amount
+ * @property int|null $bill_day
+ * @property CarbonImmutable|null $next_bill_on
+ * @property CarbonImmutable|null $last_billed_on
  * @property DebtStatus $status
  * @property bool $include_in_net_worth
  * @property string|null $note
@@ -48,6 +53,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'account_id',
     'direction',
+    'method',
     'counterparty',
     'principal',
     'remaining',
@@ -56,6 +62,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'due_date',
     'term_count',
     'installment_amount',
+    'bill_day',
     'status',
     'include_in_net_worth',
     'note',
@@ -66,12 +73,23 @@ class Debt extends WorkspaceScopedModel
     use HasFactory;
 
     /**
+     * Sama dengan default kolomnya, supaya model yang baru dibuat di memori
+     * tidak punya metode null sebelum dibaca ulang dari database.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'method' => DebtMethod::Flexible->value,
+    ];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
             'direction' => DebtDirection::class,
+            'method' => DebtMethod::class,
             'status' => DebtStatus::class,
             'principal' => 'decimal:2',
             'remaining' => 'decimal:2',
@@ -80,6 +98,9 @@ class Debt extends WorkspaceScopedModel
             'due_date' => 'date',
             'term_count' => 'integer',
             'installment_amount' => 'decimal:2',
+            'bill_day' => 'integer',
+            'next_bill_on' => 'date',
+            'last_billed_on' => 'date',
             'include_in_net_worth' => 'boolean',
         ];
     }
@@ -130,6 +151,22 @@ class Debt extends WorkspaceScopedModel
     public function isPayable(): bool
     {
         return $this->direction->isPayable();
+    }
+
+    public function isTenor(): bool
+    {
+        return $this->method === DebtMethod::Tenor;
+    }
+
+    /**
+     * Metode Tenor yang belum bisa ditagih otomatis: tanggal iuran atau akun
+     * pembayarannya kosong (utang lama, atau akunnya sudah dihapus).
+     */
+    public function needsBillingSetup(): bool
+    {
+        return $this->isTenor()
+            && ! $this->isSettled()
+            && ($this->bill_day === null || $this->account_id === null);
     }
 
     public function isSettled(): bool

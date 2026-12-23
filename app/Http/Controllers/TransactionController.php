@@ -85,6 +85,7 @@ class TransactionController extends Controller
                 'adminFee:id,workspace_id,parent_transaction_id,amount,category_id',
                 'debtPayment:id,workspace_id,debt_id,transaction_id,amount,paid_at',
                 'debtPayment.debt:id,workspace_id,counterparty',
+                'billDebt:id,workspace_id,counterparty',
                 'reconciliation:id,workspace_id,account_id,statement_date,status',
             ])
             ->paginate($request->perPage())
@@ -161,13 +162,14 @@ class TransactionController extends Controller
             'attachments',
             'adminFee',
             'debtPayment.debt',
+            'billDebt',
         ]);
 
         return Inertia::render('transactions/Edit', [
             'transaction' => $this->present($transaction),
             // Utang yang sudah tertaut ikut dikirim sebagai opsi walau sudah
             // lunas, supaya form edit menampilkannya dan bisa dilepas.
-            'options' => $this->formOptions($transaction->debtPayment?->debt),
+            'options' => $this->formOptions($transaction->debtPayment->debt ?? $this->payableBillDebt($transaction)),
             'categoryIcons' => CategoryIcon::options(),
         ]);
     }
@@ -211,7 +213,7 @@ class TransactionController extends Controller
     }
 
     /**
-     * Konfirmasi instance transaksi berulang yang berstatus pending.
+     * Konfirmasi transaksi pending: instance berulang atau tagihan iuran utang.
      *
      * Baru di titik ini saldo ikut berubah — sebelumnya instance pending
      * memang selalu bebas efek.
@@ -220,14 +222,19 @@ class TransactionController extends Controller
     {
         $this->authorizeEditData();
 
+        // Dibaca sebelum konfirmasi, karena tautannya pindah ke baris cicilan.
+        $debtId = $transaction->bill_debt_id;
+
         $this->transactions->confirm($transaction, $request->user()?->id);
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => __('Transaksi berulang dikonfirmasi.'),
+            'message' => $debtId === null
+                ? __('Transaksi berulang dikonfirmasi.')
+                : __('Iuran dikonfirmasi. Sisa utang sudah diperbarui.'),
         ]);
 
-        return to_route('transactions.index');
+        return $this->afterPending($request, $debtId);
     }
 
     /**
@@ -237,14 +244,39 @@ class TransactionController extends Controller
     {
         $this->authorizeEditData();
 
+        $debtId = $transaction->bill_debt_id;
+
         $this->transactions->discard($transaction);
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => __('Transaksi berulang dibuang.'),
+            'message' => $debtId === null
+                ? __('Transaksi berulang dibuang.')
+                : __('Tagihan iuran dibuang. Sisa utang tidak berubah.'),
         ]);
 
-        return to_route('transactions.index');
+        return $this->afterPending($request, $debtId);
+    }
+
+    /**
+     * Kembali ke detail utang kalau tagihannya diproses dari sana.
+     */
+    private function afterPending(Request $request, ?int $debtId): RedirectResponse
+    {
+        return $debtId !== null && $request->boolean('from_debt')
+            ? to_route('debts.show', $debtId)
+            : to_route('transactions.index');
+    }
+
+    /**
+     * Utang tagihan ini, kalau boleh muncul di select "Bayar utang" (piutang
+     * tidak pernah ditawarkan di sana).
+     */
+    private function payableBillDebt(Transaction $transaction): ?Debt
+    {
+        return $transaction->isPendingBill() && $transaction->billDebt?->isPayable()
+            ? $transaction->billDebt
+            : null;
     }
 
     /**
@@ -531,6 +563,7 @@ class TransactionController extends Controller
     private function present(Transaction $transaction): array
     {
         $payment = $transaction->debtPayment;
+        $debt = $payment !== null ? $payment->debt : ($transaction->isPendingBill() ? $transaction->billDebt : null);
 
         return [
             'id' => $transaction->id,
@@ -577,9 +610,10 @@ class TransactionController extends Controller
             'is_admin_fee' => $transaction->isAdminFee(),
             // Utang yang dilunasi expense ini, untuk mengisi select "Bayar
             // utang" di form edit dan badge di daftar.
-            'debt_id' => $payment?->debt_id,
-            'debt' => $payment?->debt?->only(['id', 'counterparty']),
-            'is_debt_payment' => $payment !== null,
+            'debt_id' => $payment->debt_id ?? $debt?->id,
+            'debt' => $debt?->only(['id', 'counterparty']),
+            'is_debt_payment' => $payment !== null || $debt !== null,
+            'is_debt_bill' => $payment === null && $debt !== null,
             // Status rekonsiliasi. `is_reconciled` yang menentukan baris ini
             // terkunci (tidak bisa diubah/dihapus); `reconciliation_id` tanpa
             // kunci berarti baris sedang dicentang di sesi yang masih berjalan.

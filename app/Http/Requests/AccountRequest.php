@@ -3,11 +3,14 @@
 namespace App\Http\Requests;
 
 use App\Enums\AccountType;
+use App\Enums\CardColor;
+use App\Enums\CardDesign;
 use App\Http\Controllers\Concerns\AuthorizesWorkspaceData;
 use App\Models\Account;
 use App\Models\Workspace;
 use App\Support\Workspace\ActiveWorkspace;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 
 /**
@@ -69,6 +72,15 @@ class AccountRequest extends FormRequest
                 ? ['required', 'integer', 'between:1,31']
                 : ['nullable'],
             'notes' => ['nullable', 'string', 'max:500'],
+
+            // Tampilan kartu. Browser sudah mengecilkan gambarnya, jadi batas
+            // ini hanya menjaga permintaan yang tidak lewat form.
+            'card_design' => ['nullable', Rule::enum(CardDesign::class)],
+            'card_color' => ['nullable', Rule::enum(CardColor::class)],
+            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048', 'dimensions:max_width=4000,max_height=4000'],
+            'background' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048', 'dimensions:max_width=4000,max_height=4000'],
+            'remove_logo' => ['nullable', 'boolean'],
+            'remove_background' => ['nullable', 'boolean'],
         ];
     }
 
@@ -109,6 +121,8 @@ class AccountRequest extends FormRequest
             'billing_day' => __('tanggal cetak tagihan'),
             'due_day' => __('tanggal jatuh tempo'),
             'notes' => __('catatan'),
+            'logo' => __('logo'),
+            'background' => __('background kartu'),
         ];
     }
 
@@ -121,7 +135,7 @@ class AccountRequest extends FormRequest
     {
         $isCredit = AccountType::tryFrom((string) $this->input('type'))?->requiresCreditLimit() ?? false;
 
-        return [
+        $attributes = [
             'type' => (string) $this->input('type'),
             'name' => (string) $this->input('name'),
             'initial_balance' => (string) $this->input('initial_balance'),
@@ -130,6 +144,39 @@ class AccountRequest extends FormRequest
             'due_day' => $isCredit ? (int) $this->input('due_day') : null,
             'notes' => $this->input('notes') !== null ? (string) $this->input('notes') : null,
         ];
+
+        // Tampilan hanya ditulis kalau dikirim, supaya permintaan tanpa field
+        // ini tidak mengembalikan kartunya ke bawaan.
+        foreach (['card_design', 'card_color'] as $field) {
+            if ($this->has($field)) {
+                $attributes[$field] = $this->validated($field);
+            }
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * Perubahan gambar kartu: berkas baru, atau null untuk menghapusnya. Jenis
+     * yang tidak disentuh tidak ikut.
+     *
+     * @return array<string, UploadedFile|null>
+     */
+    public function imageChanges(): array
+    {
+        $changes = [];
+
+        foreach (['logo', 'background'] as $kind) {
+            $file = $this->file($kind);
+
+            if ($file instanceof UploadedFile) {
+                $changes[$kind] = $file;
+            } elseif ($this->boolean("remove_{$kind}")) {
+                $changes[$kind] = null;
+            }
+        }
+
+        return $changes;
     }
 
     private function workspaceId(): int

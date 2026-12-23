@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Enums\DebtDirection;
+use App\Enums\DebtMethod;
 use App\Enums\DebtStatus;
 use App\Http\Controllers\Concerns\AuthorizesWorkspaceData;
 use App\Http\Requests\DebtPaymentRequest;
 use App\Http\Requests\DebtRequest;
 use App\Models\Category;
 use App\Models\Debt;
+use App\Models\Transaction;
 use App\Services\Debt\DebtService;
 use App\Support\Workspace\ActiveWorkspace;
 use Carbon\CarbonImmutable;
@@ -94,6 +96,14 @@ class DebtController extends Controller
                 ])
                 ->values()
                 ->all(),
+            'bills' => $this->debts->pendingBills($debt)
+                ->map(fn (Transaction $bill): array => [
+                    'id' => (int) $bill->id,
+                    'amount' => $bill->amount,
+                    'due_on' => $bill->occurred_at->toDateString(),
+                ])
+                ->values()
+                ->all(),
             'options' => $this->formOptions($this->workspaceId()),
         ]);
     }
@@ -149,7 +159,7 @@ class DebtController extends Controller
             __('Utang yang sudah punya riwayat pembayaran tidak bisa dihapus. Tandai lunas dengan mencatat pembayaran terakhir.'),
         );
 
-        $debt->delete();
+        $this->debts->delete($debt);
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -187,6 +197,8 @@ class DebtController extends Controller
             'id' => (int) $debt->id,
             'direction' => $debt->direction->value,
             'direction_label' => $debt->direction->label(),
+            'method' => $debt->method->value,
+            'method_label' => $debt->method->label(),
             'counterparty' => $debt->counterparty,
             'principal' => $debt->principal,
             'remaining' => $debt->remaining,
@@ -199,6 +211,9 @@ class DebtController extends Controller
             'term_count' => $debt->term_count,
             'installment_amount' => $debt->installmentAmount(),
             'paid_term_count' => $debt->paidTermCount(),
+            'bill_day' => $debt->bill_day,
+            'next_bill_on' => $debt->isSettled() ? null : $debt->next_bill_on?->toDateString(),
+            'needs_billing_setup' => $debt->needsBillingSetup(),
             'status' => $status->value,
             'status_label' => $status->label(),
             'status_tone' => $status->tone(),
@@ -220,6 +235,13 @@ class DebtController extends Controller
                     'label' => $direction->label(),
                 ],
                 DebtDirection::cases(),
+            ),
+            'methods' => array_map(
+                static fn (DebtMethod $method): array => [
+                    'value' => $method->value,
+                    'label' => $method->label(),
+                ],
+                DebtMethod::cases(),
             ),
             'accounts' => $this->debts->paymentAccounts($workspaceId)
                 ->map(fn ($account): array => [

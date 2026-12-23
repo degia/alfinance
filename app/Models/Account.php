@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\AccountType;
+use App\Enums\CardColor;
+use App\Enums\CardDesign;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Database\Factories\AccountFactory;
@@ -32,6 +34,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property int|null $billing_day
  * @property int|null $due_day
  * @property string|null $notes
+ * @property CardDesign|null $card_design
+ * @property CardColor|null $card_color null = mengikuti tipe akun
+ * @property string|null $card_logo nama berkas, ditulis `AccountImageStore`
+ * @property string|null $card_background nama berkas, ditulis `AccountImageStore`
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
@@ -44,6 +50,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
     'billing_day',
     'due_day',
     'notes',
+    'card_design',
+    'card_color',
 ])]
 class Account extends WorkspaceScopedModel
 {
@@ -79,6 +87,8 @@ class Account extends WorkspaceScopedModel
     {
         return [
             'type' => AccountType::class,
+            'card_design' => CardDesign::class,
+            'card_color' => CardColor::class,
             'initial_balance' => 'decimal:2',
             'cached_balance' => 'decimal:2',
             'credit_limit' => 'decimal:2',

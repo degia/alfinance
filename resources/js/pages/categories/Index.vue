@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { categoryPalette } from '@/lib/categories';
+import { NONE, fromSelect, toSelect } from '@/lib/select';
 import { destroy as destroyCategory, store, update } from '@/routes/categories';
 import type {
     Category,
@@ -141,7 +142,12 @@ function remove(id: number): void {
                             <Label for="category-parent">
                                 Kategori induk
                             </Label>
-                            <Select v-model="form.parent_id">
+                            <Select
+                                :model-value="toSelect(form.parent_id)"
+                                @update:model-value="
+                                    form.parent_id = fromSelect($event)
+                                "
+                            >
                                 <SelectTrigger
                                     id="category-parent"
                                     class="w-full shadow-neu-inset"
@@ -151,7 +157,7 @@ function remove(id: number): void {
                                     />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="">
+                                    <SelectItem :value="NONE">
                                         Tanpa induk (kategori utama)
                                     </SelectItem>
                                     <SelectItem

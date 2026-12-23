@@ -14,6 +14,8 @@ export default defineConfig({
                 bunny('Instrument Sans', {
                     weights: [400, 500, 600],
                 }),
+                // Angka timbul di kartu akun.
+                bunny('Share Tech Mono', { weights: [400] }),
             ],
         }),
         inertia(),

@@ -12,6 +12,7 @@ use App\Models\DebtPayment;
 use App\Models\Transaction;
 use App\Services\Transactions\TransactionManager;
 use App\Support\Money;
+use App\Support\MonthlyDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -39,6 +40,7 @@ class DebtService
     public function __construct(
         private readonly TransactionManager $transactions,
         private readonly DebtBalanceCalculator $balances,
+        private readonly DebtInstallmentBiller $biller,
     ) {}
 
     /**
@@ -48,8 +50,9 @@ class DebtService
      */
     public function create(array $attributes, ?int $actorId = null): Debt
     {
-        return DB::transaction(function () use ($attributes, $actorId): Debt {
+        $debt = DB::transaction(function () use ($attributes, $actorId): Debt {
             $debt = new Debt($this->normalize($attributes));
+            $this->applySchedule($debt);
             $debt->created_by = $actorId;
             $debt->updated_by = $actorId;
 
@@ -61,6 +64,8 @@ class DebtService
 
             return $debt;
         });
+
+        return $this->billNow($debt);
     }
 
     /**
@@ -72,12 +77,13 @@ class DebtService
     {
         $normalized = $this->normalize($attributes, $debt);
 
-        return DB::transaction(function () use ($debt, $normalized, $actorId): Debt {
+        $debt = DB::transaction(function () use ($debt, $normalized, $actorId): Debt {
             if ($this->hasPayments($debt)) {
                 $this->guardFrozenFields($debt, $normalized);
             }
 
             $debt->fill($normalized);
+            $this->applySchedule($debt);
             $debt->updated_by = $actorId;
             $debt->save();
 
@@ -85,6 +91,84 @@ class DebtService
 
             return $debt;
         });
+
+        return $this->billNow($debt);
+    }
+
+    /**
+     * Hapus utang yang belum punya cicilan, beserta tagihannya yang masih
+     * menunggu — tanpa itu tagihannya tertinggal tanpa utang.
+     */
+    public function delete(Debt $debt): void
+    {
+        DB::transaction(function () use ($debt): void {
+            foreach ($this->biller->pendingBills($debt) as $bill) {
+                $this->transactions->discard($bill);
+            }
+
+            $debt->delete();
+        });
+    }
+
+    /**
+     * Tagihan iuran yang menunggu konfirmasi.
+     *
+     * @return Collection<int, Transaction>
+     */
+    public function pendingBills(Debt $debt): Collection
+    {
+        return $this->biller->pendingBills($debt);
+    }
+
+    /**
+     * Tetapkan tanggal tagihan berikutnya dari metode & tanggal iuran.
+     *
+     * Hanya dihitung ulang kalau jadwalnya berubah, supaya mengedit catatan
+     * tidak menggeser tagihan. Tidak pernah mundur ke bulan yang sudah lewat,
+     * dan bulan yang sudah ditagih tidak ditagih lagi walau tanggalnya diubah.
+     */
+    private function applySchedule(Debt $debt): void
+    {
+        if (! $debt->isTenor() || $debt->bill_day === null) {
+            $debt->next_bill_on = null;
+
+            return;
+        }
+
+        if ($debt->next_bill_on === null || $debt->isDirty(['method', 'bill_day', 'start_date'])) {
+            $floor = CarbonImmutable::today();
+
+            // Iuran pertama jatuh setelah hari pinjaman dimulai, bukan di hari
+            // yang sama.
+            if ($debt->start_date !== null) {
+                $floor = $floor->max($debt->start_date->addDay());
+            }
+
+            if ($debt->last_billed_on !== null) {
+                $floor = $floor->max($debt->last_billed_on->startOfMonth()->addMonth());
+            }
+
+            $debt->next_bill_on = MonthlyDay::onOrAfter($floor, $debt->bill_day);
+        }
+
+        // Jatuh tempo akhir yang dikosongkan mengikuti iuran terakhir.
+        if ($debt->due_date === null && $debt->term_count !== null) {
+            $paid = $debt->exists ? $debt->paidTermCount() : 0;
+
+            $debt->due_date = MonthlyDay::monthsAfter(
+                $debt->next_bill_on,
+                max(0, $debt->term_count - $paid - 1),
+                $debt->bill_day,
+            );
+        }
+    }
+
+    /**
+     * Iuran yang jatuh hari ini langsung ditagih, tidak menunggu jadwal malam.
+     */
+    private function billNow(Debt $debt): Debt
+    {
+        return $this->biller->billDue($debt) > 0 ? $debt->refresh() : $debt;
     }
 
     /**

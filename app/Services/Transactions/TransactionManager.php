@@ -146,7 +146,13 @@ class TransactionManager
 
             // Nominal atau tanggal yang dikoreksi ikut menyesuaikan cicilannya;
             // tautan yang dilepas mengembalikan sisa utang lama.
-            $debtPayment = $this->debtPayments->sync($transaction, $debtId, $actorId);
+            // Tagihan iuran yang belum dikonfirmasi belum boleh menyentuh sisa
+            // utang, jadi hanya tautannya yang diperbarui.
+            if ($transaction->isPendingBill()) {
+                $this->debtPayments->relinkBill($transaction, $debtId);
+            } else {
+                $debtPayment = $this->debtPayments->sync($transaction, $debtId, $actorId);
+            }
 
             $this->applyDeltas(
                 $this->mergeDeltas(
@@ -226,14 +232,22 @@ class TransactionManager
     }
 
     /**
-     * Konfirmasi instance transaksi berulang yang berstatus pending: barisnya
-     * diubah jadi posted dan baru saat inilah saldo tersentuh.
+     * Konfirmasi transaksi pending (instance berulang atau tagihan iuran utang):
+     * barisnya diubah jadi posted dan baru saat inilah saldo tersentuh. Tagihan
+     * iuran sekaligus menjadi cicilan, jadi sisa utangnya ikut turun.
      */
     public function confirm(Transaction $transaction, ?int $actorId = null): Transaction
     {
         abort_if($transaction->isPosted(), 422, 'Transaksi ini sudah terkonfirmasi.');
 
-        $confirmed = DB::transaction(function () use ($transaction, $actorId): Transaction {
+        $debtPayment = null;
+
+        $confirmed = DB::transaction(function () use ($transaction, $actorId, &$debtPayment): Transaction {
+            if ($transaction->isPendingBill()) {
+                $debtPayment = $this->debtPayments->settleBill($transaction, $actorId);
+                $transaction->bill_debt_id = null;
+            }
+
             $transaction->status = TransactionStatus::Posted;
             $transaction->updated_by = $actorId;
             $transaction->save();
@@ -258,6 +272,10 @@ class TransactionManager
 
         TransactionSaved::dispatch($confirmed);
         $this->dispatchAdminFeeSaved($confirmed);
+
+        if ($debtPayment !== null) {
+            $this->debtPayments->announce(null, $debtPayment, $actorId);
+        }
 
         return $confirmed;
     }

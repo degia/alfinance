@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\CloseMonthlyNetWorthSnapshotsJob;
+use App\Jobs\DebtInstallmentJob;
 use App\Jobs\RecurringTransactionJob;
 use App\Jobs\RefreshWorkspaceAggregatesJob;
 use Illuminate\Foundation\Inspiring;
@@ -22,6 +23,15 @@ Artisan::command('inspire', function () {
 | menentukan tanggal transaksi.
 */
 Schedule::job(new RecurringTransactionJob)->dailyAt('00:10')->withoutOverlapping();
+
+/*
+|--------------------------------------------------------------------------
+| Iuran utang Metode Tenor
+|--------------------------------------------------------------------------
+| Tagihan bulanan dibuat berstatus menunggu konfirmasi pada tanggal iuran tiap
+| utang. Hari yang terlewat karena server mati menyusul di jalan berikutnya.
+*/
+Schedule::job(new DebtInstallmentJob)->dailyAt('00:15')->withoutOverlapping();
 
 /*
 |--------------------------------------------------------------------------

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, Pencil, Plus, Trash2 } from '@lucide/vue';
+import { toast } from 'vue-sonner';
+import { ArrowLeft, Check, Pencil, Plus, Trash2, X } from '@lucide/vue';
 import AnimatedNumber from '@/components/AnimatedNumber.vue';
 import CollapseTransition from '@/components/CollapseTransition.vue';
 import { Badge } from '@/components/ui/badge';
@@ -28,15 +29,22 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { formatCurrency, formatDate } from '@/lib/format';
+import { firstError } from '@/lib/errors';
 import { staggerStyle } from '@/lib/motion';
+import { NONE, fromSelect, toSelect } from '@/lib/select';
 import {
     destroy as destroyDebt,
     edit as editDebt,
     index as debtsIndex,
 } from '@/routes/debts';
 import { store as storePayment } from '@/routes/debts/payments';
+import {
+    confirm as confirmRoute,
+    discard as discardRoute,
+} from '@/routes/transactions';
 import type {
     Debt,
+    DebtBill,
     DebtFormOptions,
     DebtPayment,
     DebtPaymentFormData,
@@ -52,6 +60,7 @@ defineOptions({
 const props = defineProps<{
     debt: Debt;
     payments: DebtPayment[];
+    bills: DebtBill[];
     options: DebtFormOptions;
 }>();
 
@@ -95,6 +104,41 @@ function submitPayment(): void {
     });
 }
 
+const processingBill = ref<number | null>(null);
+
+function confirmBill(bill: DebtBill): void {
+    router.post(
+        confirmRoute(bill.id).url,
+        { from_debt: true },
+        {
+            preserveScroll: true,
+            onStart: () => (processingBill.value = bill.id),
+            onError: (errors) => toast.error(firstError(errors)),
+            onFinish: () => (processingBill.value = null),
+        },
+    );
+}
+
+function discardBill(bill: DebtBill): void {
+    if (
+        !window.confirm(
+            'Buang tagihan ini? Saldo dan sisa utang tidak berubah.',
+        )
+    ) {
+        return;
+    }
+
+    router.post(
+        discardRoute(bill.id).url,
+        { from_debt: true },
+        {
+            preserveScroll: true,
+            onStart: () => (processingBill.value = bill.id),
+            onFinish: () => (processingBill.value = null),
+        },
+    );
+}
+
 function remove(): void {
     router.delete(destroyDebt(props.debt.id).url, { preserveScroll: true });
 }
@@ -131,6 +175,9 @@ const hasPayments = computed(() => props.payments.length > 0);
                     </Badge>
                     <Badge variant="outline" class="text-2xs">
                         {{ props.debt.direction_label }}
+                    </Badge>
+                    <Badge variant="outline" class="text-2xs">
+                        {{ props.debt.method_label }}
                     </Badge>
                 </div>
                 <p class="mt-1 text-sm text-muted-foreground">
@@ -213,9 +260,81 @@ const hasPayments = computed(() => props.payments.length > 0);
                             pembayaran
                         </template>
                     </p>
+                    <p
+                        v-if="props.debt.next_bill_on !== null"
+                        class="mt-1 text-xs text-muted-foreground"
+                    >
+                        Iuran tiap tanggal {{ props.debt.bill_day }} ·
+                        berikutnya {{ formatDate(props.debt.next_bill_on) }}
+                    </p>
                 </CardContent>
             </Card>
         </div>
+
+        <div
+            v-if="props.debt.needs_billing_setup"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-sm shadow-neu-flat"
+        >
+            <p>
+                Iuran otomatis belum aktif. Isi tanggal iuran dan akun
+                pembayaran dulu.
+            </p>
+            <Button as-child variant="outline" size="sm">
+                <Link :href="editDebt(props.debt.id).url">Lengkapi</Link>
+            </Button>
+        </div>
+
+        <Card
+            v-if="props.bills.length > 0"
+            class="rounded-2xl border-0 shadow-neu-flat"
+        >
+            <CardContent class="flex flex-col gap-4">
+                <div>
+                    <h3 class="text-sm font-semibold">Menunggu konfirmasi</h3>
+                    <p class="text-xs text-muted-foreground">
+                        Saldo dan sisa utang baru berubah setelah dikonfirmasi.
+                    </p>
+                </div>
+
+                <ul class="flex flex-col gap-2">
+                    <li
+                        v-for="bill in props.bills"
+                        :key="bill.id"
+                        class="neu-inset flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2"
+                    >
+                        <div>
+                            <p class="text-sm font-medium">
+                                {{ formatCurrency(bill.amount) }}
+                            </p>
+                            <p class="text-xs text-muted-foreground">
+                                Iuran {{ formatDate(bill.due_on) }}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <Button
+                                size="sm"
+                                class="gap-2"
+                                :disabled="processingBill !== null"
+                                @click="confirmBill(bill)"
+                            >
+                                <Check class="size-4" />
+                                Konfirmasi
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                class="gap-2 text-muted-foreground"
+                                :disabled="processingBill !== null"
+                                @click="discardBill(bill)"
+                            >
+                                <X class="size-4" />
+                                Buang
+                            </Button>
+                        </div>
+                    </li>
+                </ul>
+            </CardContent>
+        </Card>
 
         <Card class="rounded-2xl border-0 shadow-neu-flat">
             <CardContent class="flex flex-col gap-4">
@@ -353,7 +472,12 @@ const hasPayments = computed(() => props.payments.length > 0);
 
                         <div class="grid gap-2">
                             <Label for="payment-category">Kategori</Label>
-                            <Select v-model="payment.transaction.category_id">
+                            <Select
+                                :model-value="toSelect(payment.transaction.category_id)"
+                                @update:model-value="
+                                    payment.transaction.category_id = fromSelect($event)
+                                "
+                            >
                                 <SelectTrigger
                                     id="payment-category"
                                     class="w-full"
@@ -361,7 +485,7 @@ const hasPayments = computed(() => props.payments.length > 0);
                                     <SelectValue placeholder="Tanpa kategori" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value=""
+                                    <SelectItem :value="NONE"
                                         >Tanpa kategori</SelectItem
                                     >
                                     <SelectItem

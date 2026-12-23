@@ -69,7 +69,73 @@ class DebtPaymentManager
             return null;
         }
 
-        $debt = $this->findPayableDebt($transaction, $debtId);
+        return $this->record($transaction, $this->findPayableDebt($transaction, $debtId), $actorId);
+    }
+
+    /**
+     * Ubah tagihan iuran yang baru dikonfirmasi menjadi cicilan utangnya.
+     *
+     * Berbeda dari {@see self::sync()}, piutang juga diterima: tagihannya
+     * dibuat sistem sebagai income, bukan dipilih user di form expense.
+     * Seperti `sync()`, event dikirim pemanggil setelah commit.
+     *
+     * @throws ValidationException
+     */
+    public function settleBill(Transaction $transaction, ?int $actorId = null): ?DebtPayment
+    {
+        /** @var Debt|null $debt */
+        $debt = Debt::allWorkspaces()
+            ->where('workspace_id', $transaction->workspace_id)
+            ->whereKey($transaction->bill_debt_id)
+            ->first();
+
+        // Utangnya sudah tidak ada: transaksinya tetap sah sebagai transaksi biasa.
+        if ($debt === null) {
+            return null;
+        }
+
+        if ($debt->isPayable() !== $transaction->isExpense()) {
+            throw ValidationException::withMessages([
+                'debt_id' => __('Tipe utang sudah berubah sejak tagihan ini dibuat. Buang tagihannya.'),
+            ]);
+        }
+
+        if ($debt->isSettled()) {
+            throw ValidationException::withMessages([
+                'debt_id' => __('Utang ini sudah lunas. Buang tagihannya.'),
+            ]);
+        }
+
+        return $this->record($transaction, $debt, $actorId);
+    }
+
+    /**
+     * Sesuaikan tautan tagihan yang diedit selagi menunggu konfirmasi, tanpa
+     * menyentuh sisa utang.
+     *
+     * @throws ValidationException
+     */
+    public function relinkBill(Transaction $transaction, ?int $debtId): void
+    {
+        if ($transaction->isExpense()) {
+            $transaction->bill_debt_id = $debtId === null
+                ? null
+                : (int) $this->findPayableDebt($transaction, $debtId)->id;
+        } elseif ($transaction->isTransfer()) {
+            $transaction->bill_debt_id = null;
+        }
+
+        $transaction->save();
+    }
+
+    /**
+     * Tulis (atau perbarui) baris cicilan milik transaksi, lalu segarkan sisa
+     * utangnya.
+     *
+     * @throws ValidationException
+     */
+    private function record(Transaction $transaction, Debt $debt, ?int $actorId): DebtPayment
+    {
         $existing = $this->find($transaction);
 
         // Sisa yang boleh dibayar dihitung tanpa baris yang sedang diedit,

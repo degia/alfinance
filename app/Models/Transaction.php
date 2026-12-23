@@ -46,6 +46,7 @@ use Illuminate\Support\Collection;
  * @property int|null $category_id
  * @property int|null $parent_transaction_id
  * @property int|null $recurring_rule_id
+ * @property int|null $bill_debt_id utang yang ditagih; terisi hanya selama menunggu konfirmasi
  * @property int|null $reconciliation_id
  * @property TransactionType $type
  * @property string $amount
@@ -91,6 +92,7 @@ class Transaction extends WorkspaceScopedModel
             'category_id' => 'integer',
             'parent_transaction_id' => 'integer',
             'recurring_rule_id' => 'integer',
+            'bill_debt_id' => 'integer',
             'reconciliation_id' => 'integer',
             'created_by' => 'integer',
             'updated_by' => 'integer',
@@ -162,6 +164,24 @@ class Transaction extends WorkspaceScopedModel
     public function attachments(): HasMany
     {
         return $this->hasMany(Attachment::class);
+    }
+
+    /**
+     * Utang yang ditagih transaksi pending ini.
+     *
+     * @return BelongsTo<Debt, $this>
+     */
+    public function billDebt(): BelongsTo
+    {
+        return $this->belongsTo(Debt::class, 'bill_debt_id');
+    }
+
+    /**
+     * Tagihan iuran utang yang masih menunggu konfirmasi.
+     */
+    public function isPendingBill(): bool
+    {
+        return $this->bill_debt_id !== null && $this->isPending();
     }
 
     /**

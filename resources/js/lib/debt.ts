@@ -7,6 +7,7 @@ import type { DebtFormData } from '@/types';
 export function emptyDebtForm(): DebtFormData {
     return {
         direction: 'payable',
+        method: 'flexible',
         counterparty: '',
         principal: '',
         interest_rate: '',
@@ -14,6 +15,7 @@ export function emptyDebtForm(): DebtFormData {
         due_date: '',
         term_count: '',
         installment_amount: '',
+        bill_day: '',
         include_in_net_worth: true,
         note: '',
         account_id: '',

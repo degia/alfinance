@@ -5,6 +5,28 @@ export type AccountType =
     | 'saving'
     | 'credit_card';
 
+/** Sama dengan `App\Enums\CardDesign`. */
+export type CardDesign =
+    | 'petal'
+    | 'waves'
+    | 'facets'
+    | 'rings'
+    | 'kawung'
+    | 'carbon'
+    | 'aurora'
+    | 'stripes';
+
+/** Sama dengan `App\Enums\CardColor`. */
+export type CardColor =
+    | 'graphite'
+    | 'gold'
+    | 'blue'
+    | 'green'
+    | 'purple'
+    | 'red'
+    | 'copper'
+    | 'teal';
+
 export type AccountListItem = {
     id: number;
     name: string;
@@ -22,6 +44,11 @@ export type AccountListItem = {
     next_billing_date: string | null;
     next_due_date: string | null;
     notes: string | null;
+    card_design: CardDesign | null;
+    /** Null berarti mengikuti tipe akun. */
+    card_color: CardColor | null;
+    logo_url: string | null;
+    background_url: string | null;
     archived_at: string | null;
     is_archived: boolean;
     /** Tanggal rekening koran terakhir yang sudah direkonsiliasi. */
@@ -47,4 +74,10 @@ export type AccountFormData = {
     billing_day: string;
     due_day: string;
     notes: string;
+    card_design: CardDesign;
+    card_color: CardColor | null;
+    logo: File | null;
+    background: File | null;
+    remove_logo: boolean;
+    remove_background: boolean;
 };

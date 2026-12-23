@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     Archive,
     ArchiveRestore,
@@ -8,38 +8,20 @@ import {
     Plus,
     Scale,
     Wallet,
-    X,
 } from '@lucide/vue';
-import AccountIcon from '@/components/AccountIcon.vue';
+import AccountCard from '@/components/AccountCard.vue';
+import AccountFormDialog from '@/components/AccountFormDialog.vue';
 import AnimatedNumber from '@/components/AnimatedNumber.vue';
-import CollapseTransition from '@/components/CollapseTransition.vue';
 import Heading from '@/components/Heading.vue';
-import InputError from '@/components/InputError.vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import { Spinner } from '@/components/ui/spinner';
 import { formatCurrency, formatDate } from '@/lib/format';
-import { archive, index, restore, store, update } from '@/routes/accounts';
+import { archive, index, restore } from '@/routes/accounts';
 import {
     index as reconciliationsIndex,
     show as reconciliationShow,
 } from '@/routes/reconciliations';
-import type {
-    AccountFilters,
-    AccountFormData,
-    AccountListItem,
-    AccountType,
-} from '@/types';
+import type { AccountFilters, AccountListItem } from '@/types';
 
 defineOptions({
     layout: {
@@ -54,66 +36,15 @@ const props = defineProps<{
     totalBalance: string;
 }>();
 
-const typeOptions: { value: AccountType; label: string }[] = [
-    { value: 'cash', label: 'Kas / Tunai' },
-    { value: 'bank', label: 'Rekening Bank' },
-    { value: 'ewallet', label: 'E-Wallet' },
-    { value: 'saving', label: 'Tabungan' },
-    { value: 'credit_card', label: 'Kartu Kredit' },
-];
+const page = usePage();
 
-const emptyForm = (): AccountFormData => ({
-    name: '',
-    type: 'cash',
-    initial_balance: '0',
-    credit_limit: '',
-    billing_day: '',
-    due_day: '',
-    notes: '',
-});
+const dialogOpen = ref(false);
+/** Akun yang sedang diubah; null berarti menambah akun baru. */
+const editing = ref<AccountListItem | null>(null);
 
-const form = useForm<AccountFormData>(emptyForm());
-const editingId = ref<number | null>(null);
-
-const isEditing = computed(() => editingId.value !== null);
-const isCredit = computed(() => form.type === 'credit_card');
-
-function startCreate(): void {
-    editingId.value = null;
-    form.defaults(emptyForm());
-    form.reset();
-    form.clearErrors();
-}
-
-function startEdit(account: AccountListItem): void {
-    editingId.value = account.id;
-    form.defaults({
-        name: account.name,
-        type: account.type,
-        initial_balance: account.initial_balance,
-        credit_limit: account.credit_limit ?? '',
-        billing_day: account.billing_day?.toString() ?? '',
-        due_day: account.due_day?.toString() ?? '',
-        notes: account.notes ?? '',
-    });
-    form.reset();
-    form.clearErrors();
-}
-
-function submit(): void {
-    if (editingId.value === null) {
-        form.post(store().url, {
-            preserveScroll: true,
-            onSuccess: () => startCreate(),
-        });
-
-        return;
-    }
-
-    form.put(update(editingId.value).url, {
-        preserveScroll: true,
-        onSuccess: () => startCreate(),
-    });
+function openForm(account: AccountListItem | null): void {
+    editing.value = account;
+    dialogOpen.value = true;
 }
 
 function archiveAccount(account: AccountListItem): void {
@@ -172,196 +103,35 @@ function creditTone(percent: number): string {
                 </Button>
             </div>
 
-            <Card class="rounded-2xl border-0 shadow-neu-flat">
-                <CardContent class="flex items-center gap-2">
-                    <Wallet class="size-4 text-primary" />
-                    <span class="text-xs text-muted-foreground"
-                        >Total saldo</span
-                    >
-                    <span class="text-sm font-semibold">
-                        <AnimatedNumber :value="totalBalance" />
-                    </span>
-                </CardContent>
-            </Card>
+            <div class="flex items-center gap-3">
+                <Button
+                    size="icon"
+                    aria-label="Tambah akun"
+                    title="Tambah akun"
+                    @click="openForm(null)"
+                >
+                    <Plus class="size-5" />
+                </Button>
+                <Card class="rounded-2xl border-0 shadow-neu-flat">
+                    <CardContent class="flex items-center gap-2">
+                        <Wallet class="size-4 text-primary" />
+                        <span class="text-xs text-muted-foreground"
+                            >Total saldo</span
+                        >
+                        <span class="text-sm font-semibold">
+                            <AnimatedNumber :value="totalBalance" />
+                        </span>
+                    </CardContent>
+                </Card>
+            </div>
         </div>
 
-        <Card class="w-full max-w-4xl rounded-2xl border-0 shadow-neu-flat">
-            <CardContent>
-                <div class="mb-4 flex items-center justify-between">
-                    <h3 class="text-sm font-semibold">
-                        {{ isEditing ? 'Ubah akun' : 'Tambah akun' }}
-                    </h3>
-                    <Button
-                        v-if="isEditing"
-                        variant="ghost"
-                        size="sm"
-                        @click="startCreate"
-                    >
-                        <X class="size-4" />
-                        Batal
-                    </Button>
-                </div>
-
-                <form class="flex flex-col gap-4" @submit.prevent="submit">
-                    <div class="grid gap-4 md:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="account-name">Nama akun</Label>
-                            <Input
-                                id="account-name"
-                                v-model="form.name"
-                                name="name"
-                                required
-                                maxlength="60"
-                                autocomplete="off"
-                                placeholder="Contoh: BCA Tabungan"
-                                class="shadow-neu-inset"
-                                :aria-invalid="Boolean(form.errors.name)"
-                            />
-                            <InputError :message="form.errors.name" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="account-type">Tipe akun</Label>
-                            <Select v-model="form.type">
-                                <SelectTrigger
-                                    id="account-type"
-                                    class="w-full shadow-neu-inset"
-                                    :aria-invalid="Boolean(form.errors.type)"
-                                >
-                                    <SelectValue placeholder="Pilih tipe" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem
-                                        v-for="option in typeOptions"
-                                        :key="option.value"
-                                        :value="option.value"
-                                    >
-                                        {{ option.label }}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <InputError :message="form.errors.type" />
-                        </div>
-                    </div>
-
-                    <div class="grid gap-4 md:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="account-balance">Saldo awal</Label>
-                            <Input
-                                id="account-balance"
-                                v-model="form.initial_balance"
-                                name="initial_balance"
-                                type="text"
-                                inputmode="decimal"
-                                required
-                                placeholder="0"
-                                class="shadow-neu-inset"
-                                :aria-invalid="
-                                    Boolean(form.errors.initial_balance)
-                                "
-                            />
-                            <Transition name="rise">
-                                <p
-                                    v-if="isEditing"
-                                    class="text-xs text-muted-foreground"
-                                >
-                                    Mengubah saldo awal menggeser saldo saat
-                                    ini sebesar selisihnya. Saldo transaksi
-                                    tidak ditimpa.
-                                </p>
-                            </Transition>
-                            <InputError
-                                :message="form.errors.initial_balance"
-                            />
-                        </div>
-
-                        <CollapseTransition>
-                            <div v-if="isCredit" class="grid gap-2">
-                                <Label for="account-limit">Limit kredit</Label>
-                                <Input
-                                    id="account-limit"
-                                    v-model="form.credit_limit"
-                                    name="credit_limit"
-                                    type="text"
-                                    inputmode="decimal"
-                                    required
-                                    placeholder="10000000"
-                                    class="shadow-neu-inset"
-                                    :aria-invalid="
-                                        Boolean(form.errors.credit_limit)
-                                    "
-                                />
-                                <InputError
-                                    :message="form.errors.credit_limit"
-                                />
-                            </div>
-                        </CollapseTransition>
-                    </div>
-
-                    <CollapseTransition>
-                        <div v-if="isCredit" class="grid gap-4 md:grid-cols-2">
-                            <div class="grid gap-2">
-                                <Label for="account-billing-day">
-                                    Tanggal cetak tagihan
-                                </Label>
-                                <Input
-                                    id="account-billing-day"
-                                    v-model="form.billing_day"
-                                    name="billing_day"
-                                    type="number"
-                                    min="1"
-                                    max="31"
-                                    required
-                                    placeholder="5"
-                                    class="shadow-neu-inset"
-                                    :aria-invalid="
-                                        Boolean(form.errors.billing_day)
-                                    "
-                                />
-                                <p class="text-xs text-muted-foreground">
-                                    Tanggal dalam bulan (1–31).
-                                </p>
-                                <InputError
-                                    :message="form.errors.billing_day"
-                                />
-                            </div>
-
-                            <div class="grid gap-2">
-                                <Label for="account-due-day">
-                                    Tanggal jatuh tempo
-                                </Label>
-                                <Input
-                                    id="account-due-day"
-                                    v-model="form.due_day"
-                                    name="due_day"
-                                    type="number"
-                                    min="1"
-                                    max="31"
-                                    required
-                                    placeholder="25"
-                                    class="shadow-neu-inset"
-                                    :aria-invalid="Boolean(form.errors.due_day)"
-                                />
-                                <InputError :message="form.errors.due_day" />
-                            </div>
-                        </div>
-                    </CollapseTransition>
-
-                    <div class="flex justify-end">
-                        <Button
-                            type="submit"
-                            class="gap-2 sm:w-40"
-                            :disabled="form.processing"
-                        >
-                            <Spinner v-if="form.processing" class="size-4" />
-                            <Pencil v-else-if="isEditing" class="size-4" />
-                            <Plus v-else class="size-4" />
-                            {{ isEditing ? 'Simpan' : 'Tambah' }}
-                        </Button>
-                    </div>
-                </form>
-            </CardContent>
-        </Card>
+        <AccountFormDialog
+            v-model:open="dialogOpen"
+            :account="editing"
+            :accounts="accounts"
+            :holder="page.props.auth.user?.name ?? ''"
+        />
 
         <div
             v-if="accounts.length === 0"
@@ -370,59 +140,26 @@ function creditTone(percent: number): string {
             {{
                 filters.archived
                     ? 'Belum ada akun yang diarsipkan.'
-                    : 'Belum ada akun. Tambahkan kas atau rekening pertamamu di atas.'
+                    : 'Belum ada akun. Tekan tombol + untuk menambahkan kas atau rekening pertamamu.'
             }}
         </div>
 
-        <div class="motion-stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <Card
+        <!--
+            Lebar kartu tetap 340px di semua perangkat; hanya layar yang lebih
+            sempit dari itu yang mengecilkannya.
+        -->
+        <ul
+            class="motion-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),340px))] justify-center gap-x-6 gap-y-8 sm:justify-start"
+        >
+            <li
                 v-for="account in accounts"
                 :key="account.id"
-                class="rounded-2xl border-0 shadow-neu-flat"
+                class="flex min-w-0 flex-col gap-3"
             >
-                <CardContent class="flex flex-col gap-4">
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="flex min-w-0 items-center gap-3">
-                            <span
-                                class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
-                            >
-                                <AccountIcon :icon="account.type_icon" />
-                            </span>
-                            <div class="min-w-0">
-                                <p class="truncate font-medium">
-                                    {{ account.name }}
-                                </p>
-                                <p class="text-xs text-muted-foreground">
-                                    {{ account.type_label }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <Badge
-                            v-if="account.is_archived"
-                            variant="secondary"
-                            class="shrink-0 text-2xs"
-                        >
-                            Diarsipkan
-                        </Badge>
-                    </div>
-
-                    <div>
-                        <p class="text-xs text-muted-foreground">Saldo</p>
-                        <p
-                            class="text-xl font-semibold"
-                            :class="
-                                Number(account.cached_balance) < 0
-                                    ? 'text-expense'
-                                    : 'text-foreground'
-                            "
-                        >
-                            <AnimatedNumber
-                                :value="account.cached_balance"
-                                format="precise-currency"
-                            />
-                        </p>
-                    </div>
+                <AccountCard
+                    :account="account"
+                    :holder="page.props.auth.user?.name ?? ''"
+                />
 
                     <div
                         v-if="account.is_credit && account.credit_limit"
@@ -477,18 +214,6 @@ function creditTone(percent: number): string {
                         </div>
                     </dl>
 
-                    <p
-                        v-if="!account.is_archived"
-                        class="text-xs text-muted-foreground"
-                    >
-                        Rekonsiliasi terakhir
-                        {{
-                            account.last_reconciled_at
-                                ? formatDate(account.last_reconciled_at)
-                                : '— belum pernah'
-                        }}
-                    </p>
-
                     <div class="flex items-center justify-end gap-1">
                         <Button
                             v-if="!account.is_archived"
@@ -523,7 +248,7 @@ function creditTone(percent: number): string {
                             variant="ghost"
                             size="sm"
                             aria-label="Ubah akun"
-                            @click="startEdit(account)"
+                            @click="openForm(account)"
                         >
                             <Pencil class="size-4" />
                         </Button>
@@ -548,9 +273,8 @@ function creditTone(percent: number): string {
                             <Archive class="size-4" />
                         </Button>
                     </div>
-                </CardContent>
-            </Card>
-        </div>
+            </li>
+        </ul>
 
         <p class="text-xs text-muted-foreground">
             Akun yang diarsipkan tidak bisa dipilih saat mencatat transaksi,

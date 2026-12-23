@@ -1,5 +1,7 @@
 export type DebtDirection = 'payable' | 'receivable';
 
+export type DebtMethod = 'flexible' | 'tenor';
+
 export type DebtStatus = 'ongoing' | 'overdue' | 'settled';
 
 export type DebtAccount = {
@@ -11,6 +13,8 @@ export type Debt = {
     id: number;
     direction: DebtDirection;
     direction_label: string;
+    method: DebtMethod;
+    method_label: string;
     counterparty: string;
     principal: string;
     /** Sisa yang harus dibayar, selalu diturunkan dari riwayat cicilan. */
@@ -24,6 +28,11 @@ export type Debt = {
     term_count: number | null;
     installment_amount: string | null;
     paid_term_count: number;
+    /** Tanggal iuran tiap bulan (1–31), hanya Metode Tenor. */
+    bill_day: number | null;
+    next_bill_on: string | null;
+    /** Metode Tenor yang tanggal iuran atau akunnya belum diisi. */
+    needs_billing_setup: boolean;
     status: DebtStatus;
     status_label: string;
     status_tone: string;
@@ -41,6 +50,13 @@ export type DebtPayment = {
     transaction_id: number | null;
 };
 
+/** Tagihan iuran yang menunggu konfirmasi. */
+export type DebtBill = {
+    id: number;
+    amount: string;
+    due_on: string;
+};
+
 export type DebtSummary = {
     count: number;
     total_remaining: string;
@@ -56,6 +72,7 @@ export type DebtOption = {
 
 export type DebtFormOptions = {
     directions: DebtOption[];
+    methods: DebtOption[];
     accounts: DebtAccount[];
     categories: { id: number; name: string; parent_id: number | null }[];
 };
@@ -70,6 +87,7 @@ export type DebtIndexProps = {
 
 export type DebtFormData = {
     direction: DebtDirection | '';
+    method: DebtMethod;
     counterparty: string;
     principal: string;
     interest_rate: string;
@@ -78,6 +96,7 @@ export type DebtFormData = {
     term_count: string;
     /** Angsuran per bulan; kosong = turunkan dari pokok ÷ jumlah cicilan. */
     installment_amount: string;
+    bill_day: string;
     include_in_net_worth: boolean;
     note: string;
     account_id: string;

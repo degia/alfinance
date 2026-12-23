@@ -228,6 +228,9 @@ function dueHint(dueDate: string | null, daysUntilDue: number | null): string {
                                     }}
                                     terbayar)
                                 </template>
+                                <template v-if="debt.bill_day">
+                                    · iuran tgl {{ debt.bill_day }}
+                                </template>
                             </span>
                             <span v-else-if="debt.interest_rate">
                                 Bunga {{ debt.interest_rate }}%/thn

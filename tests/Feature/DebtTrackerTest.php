@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\DebtDirection;
+use App\Enums\DebtMethod;
 use App\Enums\DebtStatus;
 use App\Enums\TransactionType;
 use App\Enums\WorkspaceRole;
@@ -60,6 +61,7 @@ class DebtTrackerTest extends TestCase
     public function test_members_can_create_a_debt(): void
     {
         $this->signedIn();
+        $tenor = $this->tenorFields();
 
         $this->get(route('debts.create'))->assertOk()
             ->assertInertia(fn ($page) => $page->component('debts/Create'));
@@ -72,6 +74,7 @@ class DebtTrackerTest extends TestCase
             'start_date' => '2026-09-01',
             'due_date' => '2027-09-30',
             'term_count' => 12,
+            ...$tenor,
             'include_in_net_worth' => true,
             'note' => 'Pinjamanmodal',
         ])->assertRedirect(route('debts.index'));
@@ -90,12 +93,14 @@ class DebtTrackerTest extends TestCase
     public function test_members_can_set_the_monthly_installment(): void
     {
         $this->signedIn();
+        $tenor = $this->tenorFields();
 
         $this->post(route('debts.store'), [
             'direction' => DebtDirection::Payable->value,
             'counterparty' => 'Koperasi Simpan Pinjam',
             'principal' => '12000000.00',
             'term_count' => 12,
+            ...$tenor,
             // Angsuran disepakati bulat 1.150.000, bukan hasil bagi 12.000.000 / 12.
             'installment_amount' => '1150000.00',
         ])->assertRedirect(route('debts.index'));
@@ -138,12 +143,14 @@ class DebtTrackerTest extends TestCase
     public function test_the_monthly_installment_is_optional_and_falls_back_to_the_tenor(): void
     {
         $this->signedIn();
+        $tenor = $this->tenorFields();
 
         $this->post(route('debts.store'), [
             'direction' => DebtDirection::Receivable->value,
             'counterparty' => 'Kak Rina',
             'principal' => '750000.00',
             'term_count' => 3,
+            ...$tenor,
             'installment_amount' => '',
         ])->assertRedirect(route('debts.index'));
 
@@ -159,6 +166,7 @@ class DebtTrackerTest extends TestCase
             'counterparty' => 'Kak Rina',
             'principal' => '750000.00',
             'term_count' => 3,
+            ...$tenor,
             'installment_amount' => '300000.00',
         ])->assertRedirect(route('debts.show', $debt));
 
@@ -169,6 +177,7 @@ class DebtTrackerTest extends TestCase
             'counterparty' => 'Kak Rina',
             'principal' => '750000.00',
             'term_count' => 3,
+            ...$tenor,
             'installment_amount' => '',
         ])->assertRedirect(route('debts.show', $debt));
 
@@ -674,6 +683,22 @@ class DebtTrackerTest extends TestCase
         $this->assertSame('Asing', $foreignDebt->fresh()->counterparty);
         $this->assertSame('9000000.00', $foreignDebt->fresh()->remaining);
         $this->assertSame(0, DebtPayment::allWorkspaces()->count());
+    }
+
+    /**
+     * Isian wajib Metode Tenor selain jumlah cicilan.
+     *
+     * @return array<string, mixed>
+     */
+    private function tenorFields(): array
+    {
+        $workspace = User::query()->latest('id')->firstOrFail()->workspaces()->sole();
+
+        return [
+            'method' => DebtMethod::Tenor->value,
+            'bill_day' => 5,
+            'account_id' => Account::factory()->forWorkspace($workspace)->cash()->create()->id,
+        ];
     }
 
     private function signedIn(): User
